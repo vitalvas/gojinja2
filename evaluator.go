@@ -1,9 +1,10 @@
-package jinja2
+package gojinja2
 
 import (
-	"bytes"
 	"fmt"
+	"maps"
 	"reflect"
+	"strings"
 )
 
 type Evaluator struct {
@@ -12,11 +13,17 @@ type Evaluator struct {
 	filters    map[string]FilterFunc
 	tests      map[string]TestFunc
 	autoEscape bool
+	// ownFilters/ownTests track whether filters/tests are a private copy
+	// (true) or the shared global default (false), enabling copy-on-write.
+	ownFilters bool
+	ownTests   bool
 }
 
 func NewEvaluator(loader TemplateLoader) *Evaluator {
+	// context is left nil here; it is set by SetContext or lazily created by
+	// evalSet/evalFor. Reads of a nil map return the zero value, so callers that
+	// never assign a variable avoid an allocation entirely.
 	return &Evaluator{
-		context:    make(map[string]interface{}),
 		loader:     loader,
 		filters:    builtinFilters,
 		tests:      builtinTests,
@@ -29,82 +36,101 @@ func (e *Evaluator) SetContext(ctx map[string]interface{}) {
 }
 
 func (e *Evaluator) AddFilter(name string, fn FilterFunc) {
-	if e.filters == nil {
-		e.filters = make(map[string]FilterFunc)
+	// Copy-on-write: NewEvaluator shares the global builtinFilters map, so clone
+	// it before the first custom filter to avoid mutating the shared default.
+	if e.filters == nil || !e.ownFilters {
+		e.filters = maps.Clone(e.filters)
+		if e.filters == nil {
+			e.filters = make(map[string]FilterFunc)
+		}
+		e.ownFilters = true
 	}
 	e.filters[name] = fn
 }
 
 func (e *Evaluator) AddTest(name string, fn TestFunc) {
-	if e.tests == nil {
-		e.tests = make(map[string]TestFunc)
+	if e.tests == nil || !e.ownTests {
+		e.tests = maps.Clone(e.tests)
+		if e.tests == nil {
+			e.tests = make(map[string]TestFunc)
+		}
+		e.ownTests = true
 	}
 	e.tests[name] = fn
 }
 
 func (e *Evaluator) Eval(template *ASTTemplate) (string, error) {
-	var buf bytes.Buffer
-	for _, node := range template.Nodes {
-		result, err := e.evalStatement(node)
-		if err != nil {
-			return "", err
-		}
-		buf.WriteString(result)
+	var buf strings.Builder
+	buf.Grow(256)
+	if err := e.evalNodes(&buf, template.Nodes); err != nil {
+		return "", err
 	}
 	return buf.String(), nil
 }
 
-func (e *Evaluator) evalStatement(stmt Statement) (string, error) {
+// evalNodes writes the rendered output of each statement directly into buf,
+// avoiding the per-node and per-block intermediate string allocations that a
+// string-returning design would incur.
+func (e *Evaluator) evalNodes(buf *strings.Builder, nodes []Statement) error {
+	for _, node := range nodes {
+		if err := e.writeStatement(buf, node); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (e *Evaluator) writeStatement(buf *strings.Builder, stmt Statement) error {
 	switch node := stmt.(type) {
 	case *TextNode:
-		return node.Text, nil
+		buf.WriteString(node.Text)
+		return nil
 
 	case *VariableNode:
 		value, err := e.evalExpression(node.Expression)
 		if err != nil {
-			return "", err
+			return err
 		}
-		return e.stringify(value), nil
+		buf.WriteString(e.stringify(value))
+		return nil
 
 	case *ForNode:
-		return e.evalFor(node)
+		return e.evalFor(buf, node)
 
 	case *IfNode:
-		return e.evalIf(node)
+		return e.evalIf(buf, node)
 
 	case *SetNode:
 		return e.evalSet(node)
 
 	case *IncludeNode:
-		return e.evalInclude(node)
+		return e.evalInclude(buf, node)
 
 	default:
-		return "", fmt.Errorf("unknown statement type: %T", stmt)
+		return fmt.Errorf("unknown statement type: %T", stmt)
 	}
 }
 
-func (e *Evaluator) evalFor(node *ForNode) (string, error) {
+func (e *Evaluator) evalFor(buf *strings.Builder, node *ForNode) error {
 	iterable, err := e.evalExpression(node.Iterable)
 	if err != nil {
-		return "", err
+		return err
 	}
 
 	v := reflect.ValueOf(iterable)
 	if v.Kind() != reflect.Slice && v.Kind() != reflect.Array && v.Kind() != reflect.Map {
-		return "", fmt.Errorf("for loop requires iterable, got %T", iterable)
+		return fmt.Errorf("for loop requires iterable, got %T", iterable)
 	}
 
-	var buf bytes.Buffer
 	if e.context == nil {
 		e.context = make(map[string]interface{})
 	}
 
-	// Save old values for all variables
-	oldValues := make(map[string]interface{})
-	for _, varName := range node.Variables {
-		if val, exists := e.context[varName]; exists {
-			oldValues[varName] = val
-		}
+	// Save old values for all variables so the loop variables can be restored.
+	oldValues := make([]interface{}, len(node.Variables))
+	hadValue := make([]bool, len(node.Variables))
+	for i, varName := range node.Variables {
+		oldValues[i], hadValue[i] = e.context[varName]
 	}
 
 	// Helper function to unpack value into variables
@@ -134,142 +160,111 @@ func (e *Evaluator) evalFor(node *ForNode) (string, error) {
 	if v.Kind() == reflect.Map {
 		for _, key := range v.MapKeys() {
 			if err := unpackValue(key.Interface()); err != nil {
-				return "", err
+				return err
 			}
-			for _, stmt := range node.Body {
-				result, err := e.evalStatement(stmt)
-				if err != nil {
-					return "", err
-				}
-				buf.WriteString(result)
+			if err := e.evalNodes(buf, node.Body); err != nil {
+				return err
 			}
 		}
 	} else {
 		for i := 0; i < v.Len(); i++ {
 			if err := unpackValue(v.Index(i).Interface()); err != nil {
-				return "", err
+				return err
 			}
-			for _, stmt := range node.Body {
-				result, err := e.evalStatement(stmt)
-				if err != nil {
-					return "", err
-				}
-				buf.WriteString(result)
+			if err := e.evalNodes(buf, node.Body); err != nil {
+				return err
 			}
 		}
 	}
 
 	// Restore old values
-	for _, varName := range node.Variables {
-		if oldValue, exists := oldValues[varName]; exists {
-			e.context[varName] = oldValue
+	for i, varName := range node.Variables {
+		if hadValue[i] {
+			e.context[varName] = oldValues[i]
 		} else {
 			delete(e.context, varName)
 		}
 	}
 
-	return buf.String(), nil
+	return nil
 }
 
-func (e *Evaluator) evalIf(node *IfNode) (string, error) {
+func (e *Evaluator) evalIf(buf *strings.Builder, node *IfNode) error {
 	condition, err := e.evalExpression(node.Condition)
 	if err != nil {
-		return "", err
+		return err
 	}
 
-	var buf bytes.Buffer
 	if e.isTruthy(condition) {
-		for _, stmt := range node.Body {
-			result, err := e.evalStatement(stmt)
-			if err != nil {
-				return "", err
-			}
-			buf.WriteString(result)
-		}
-	} else {
-		executed := false
-		for _, elifBranch := range node.ElifBranch {
-			elifCondition, err := e.evalExpression(elifBranch.Condition)
-			if err != nil {
-				return "", err
-			}
-			if e.isTruthy(elifCondition) {
-				for _, stmt := range elifBranch.Body {
-					result, err := e.evalStatement(stmt)
-					if err != nil {
-						return "", err
-					}
-					buf.WriteString(result)
-				}
-				executed = true
-				break
-			}
-		}
+		return e.evalNodes(buf, node.Body)
+	}
 
-		if !executed && len(node.ElseBody) > 0 {
-			for _, stmt := range node.ElseBody {
-				result, err := e.evalStatement(stmt)
-				if err != nil {
-					return "", err
-				}
-				buf.WriteString(result)
-			}
+	for _, elifBranch := range node.ElifBranch {
+		elifCondition, err := e.evalExpression(elifBranch.Condition)
+		if err != nil {
+			return err
+		}
+		if e.isTruthy(elifCondition) {
+			return e.evalNodes(buf, elifBranch.Body)
 		}
 	}
 
-	return buf.String(), nil
+	if len(node.ElseBody) > 0 {
+		return e.evalNodes(buf, node.ElseBody)
+	}
+
+	return nil
 }
 
-func (e *Evaluator) evalSet(node *SetNode) (string, error) {
+func (e *Evaluator) evalSet(node *SetNode) error {
 	value, err := e.evalExpression(node.Value)
 	if err != nil {
-		return "", err
+		return err
 	}
 	if e.context == nil {
 		e.context = make(map[string]interface{})
 	}
 	e.context[node.Variable] = value
-	return "", nil
+	return nil
 }
 
-func (e *Evaluator) evalInclude(node *IncludeNode) (string, error) {
+func (e *Evaluator) evalInclude(buf *strings.Builder, node *IncludeNode) error {
 	if e.loader == nil {
-		return "", fmt.Errorf("no template loader configured")
+		return fmt.Errorf("no template loader configured")
 	}
 
 	templateName, err := e.evalExpression(node.Template)
 	if err != nil {
-		return "", err
+		return err
 	}
 
 	name, ok := templateName.(string)
 	if !ok {
-		return "", fmt.Errorf("include requires string template name")
+		return fmt.Errorf("include requires string template name")
 	}
 
 	source, err := e.loader.Load(name)
 	if err != nil {
-		return "", fmt.Errorf("failed to load template %s: %w", name, err)
+		return fmt.Errorf("failed to load template %s: %w", name, err)
 	}
 
 	lex := NewLexer(source)
 	tokens, err := lex.Tokenize()
 	if err != nil {
-		return "", fmt.Errorf("lexer error in included template %s: %w", name, err)
+		return fmt.Errorf("lexer error in included template %s: %w", name, err)
 	}
 
 	p := NewParser(tokens)
 	ast, err := p.Parse()
 	if err != nil {
-		return "", fmt.Errorf("parser error in included template %s: %w", name, err)
+		return fmt.Errorf("parser error in included template %s: %w", name, err)
 	}
 
-	result, err := e.Eval(ast)
-	if err != nil {
-		return "", fmt.Errorf("evaluation error in included template %s: %w", name, err)
+	if err := e.evalNodes(buf, ast.Nodes); err != nil {
+		return fmt.Errorf("evaluation error in included template %s: %w", name, err)
 	}
 
-	return result, nil
+	return nil
 }
 
 func (e *Evaluator) evalExpression(expr Expression) (interface{}, error) {
@@ -378,14 +373,14 @@ func (e *Evaluator) evalAttribute(node *AttributeExpr) (interface{}, error) {
 		return nil, nil
 	}
 
+	// Fast path for the common map type: avoids reflection entirely.
+	if m, ok := obj.(map[string]interface{}); ok {
+		return m[node.Attribute], nil
+	}
+
 	v := reflect.ValueOf(obj)
 	if v.Kind() == reflect.Map {
-		key := reflect.ValueOf(node.Attribute)
-		value := v.MapIndex(key)
-		if value.IsValid() {
-			return value.Interface(), nil
-		}
-		return nil, nil
+		return mapIndex(v, node.Attribute), nil
 	}
 
 	if v.Kind() == reflect.Struct {
@@ -413,34 +408,69 @@ func (e *Evaluator) evalIndex(node *IndexExpr) (interface{}, error) {
 		return nil, nil
 	}
 
+	// Fast paths for the common concrete types: avoid reflection.
+	switch o := obj.(type) {
+	case map[string]interface{}:
+		if key, ok := index.(string); ok {
+			return o[key], nil
+		}
+	case []interface{}:
+		idx, ok := toIndex(index)
+		if !ok {
+			return nil, fmt.Errorf("index must be integer")
+		}
+		if idx < 0 || idx >= len(o) {
+			return nil, fmt.Errorf("index out of range")
+		}
+		return o[idx], nil
+	}
+
 	v := reflect.ValueOf(obj)
 
 	switch v.Kind() {
 	case reflect.Map:
-		key := reflect.ValueOf(index)
-		value := v.MapIndex(key)
-		if value.IsValid() {
-			return value.Interface(), nil
-		}
-		return nil, nil
+		return mapIndex(v, index), nil
 
 	case reflect.Slice, reflect.Array:
-		idx, ok := index.(int64)
+		idx, ok := toIndex(index)
 		if !ok {
-			if i, ok := index.(int); ok {
-				idx = int64(i)
-			} else {
-				return nil, fmt.Errorf("index must be integer")
-			}
+			return nil, fmt.Errorf("index must be integer")
 		}
-		if idx < 0 || idx >= int64(v.Len()) {
+		if idx < 0 || idx >= v.Len() {
 			return nil, fmt.Errorf("index out of range")
 		}
-		return v.Index(int(idx)).Interface(), nil
+		return v.Index(idx).Interface(), nil
 
 	default:
 		return nil, fmt.Errorf("cannot index type %T", obj)
 	}
+}
+
+// toIndex converts a template index value (int or int64) to an int.
+func toIndex(index interface{}) (int, bool) {
+	switch i := index.(type) {
+	case int64:
+		return int(i), true
+	case int:
+		return i, true
+	default:
+		return 0, false
+	}
+}
+
+// mapIndex looks up key in the reflected map v, returning nil if the key is
+// absent or its type is not assignable to the map's key type. Guarding the key
+// type avoids a panic from reflect.Value.MapIndex on a type mismatch.
+func mapIndex(v reflect.Value, key interface{}) interface{} {
+	k := reflect.ValueOf(key)
+	if !k.IsValid() || !k.Type().AssignableTo(v.Type().Key()) {
+		return nil
+	}
+	value := v.MapIndex(k)
+	if value.IsValid() {
+		return value.Interface()
+	}
+	return nil
 }
 
 func (e *Evaluator) evalFilter(node *FilterExpr) (interface{}, error) {
@@ -454,16 +484,31 @@ func (e *Evaluator) evalFilter(node *FilterExpr) (interface{}, error) {
 		return nil, fmt.Errorf("unknown filter: %s", node.FilterName)
 	}
 
-	args := make([]interface{}, 0, len(node.Arguments))
-	for _, arg := range node.Arguments {
+	args, err := e.evalArgs(node.Arguments)
+	if err != nil {
+		return nil, err
+	}
+
+	return filterFn(value, args)
+}
+
+// emptyArgs is shared by filter/test calls that have no arguments, avoiding a
+// per-call allocation of a zero-length slice on the hot path.
+var emptyArgs = []interface{}{}
+
+func (e *Evaluator) evalArgs(arguments []Expression) ([]interface{}, error) {
+	if len(arguments) == 0 {
+		return emptyArgs, nil
+	}
+	args := make([]interface{}, len(arguments))
+	for i, arg := range arguments {
 		argValue, err := e.evalExpression(arg)
 		if err != nil {
 			return nil, err
 		}
-		args = append(args, argValue)
+		args[i] = argValue
 	}
-
-	return filterFn(value, args)
+	return args, nil
 }
 
 func (e *Evaluator) evalTest(node *TestExpr) (interface{}, error) {
@@ -477,13 +522,9 @@ func (e *Evaluator) evalTest(node *TestExpr) (interface{}, error) {
 		return nil, fmt.Errorf("unknown test: %s", node.TestName)
 	}
 
-	args := make([]interface{}, 0, len(node.Arguments))
-	for _, arg := range node.Arguments {
-		argValue, err := e.evalExpression(arg)
-		if err != nil {
-			return nil, err
-		}
-		args = append(args, argValue)
+	args, err := e.evalArgs(node.Arguments)
+	if err != nil {
+		return nil, err
 	}
 
 	result, err := testFn(value, args)
@@ -714,11 +755,14 @@ func (e *Evaluator) contains(container, item interface{}) bool {
 			}
 		}
 	case reflect.Map:
-		key := reflect.ValueOf(item)
-		return v.MapIndex(key).IsValid()
+		k := reflect.ValueOf(item)
+		if !k.IsValid() || !k.Type().AssignableTo(v.Type().Key()) {
+			return false
+		}
+		return v.MapIndex(k).IsValid()
 	case reflect.String:
 		if s, ok := item.(string); ok {
-			return bytes.Contains([]byte(v.String()), []byte(s))
+			return strings.Contains(v.String(), s)
 		}
 	}
 	return false
@@ -754,6 +798,5 @@ func (e *Evaluator) stringify(value interface{}) string {
 	if value == nil {
 		return ""
 	}
-	s, _ := toString(value)
-	return s
+	return toString(value)
 }

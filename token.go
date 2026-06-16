@@ -1,4 +1,4 @@
-package jinja2
+package gojinja2
 
 type TokenType int
 

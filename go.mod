@@ -1,4 +1,4 @@
-module github.com/newsamples/jinja2
+module github.com/vitalvas/gojinja2
 
 go 1.25.3
 

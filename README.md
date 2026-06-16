@@ -70,7 +70,7 @@ This implementation focuses on the most commonly used Jinja2 features, providing
 ## Installation
 
 ```bash
-go get github.com/newsamples/jinja2
+go get github.com/vitalvas/gojinja2
 ```
 
 ## Quick Start
@@ -80,7 +80,7 @@ package main
 
 import (
     "fmt"
-    "github.com/newsamples/jinja2"
+    "github.com/vitalvas/gojinja2"
 )
 
 func main() {
@@ -89,7 +89,7 @@ func main() {
         "name": "World",
     }
 
-    result, err := jinja2.RenderString(template, context)
+    result, err := gojinja2.RenderString(template, context)
     if err != nil {
         panic(err)
     }
@@ -269,7 +269,7 @@ Control whitespace with the `-` modifier:
 ### Custom Filters
 
 ```go
-env := jinja2.NewEnvironment(nil)
+env := gojinja2.NewEnvironment(nil)
 
 env.AddFilter("double", func(value interface{}, args []interface{}) (interface{}, error) {
     if num, ok := value.(int64); ok {
@@ -286,7 +286,7 @@ result, _ := tmpl.Render(map[string]interface{}{"num": int64(5)})
 ### Custom Tests
 
 ```go
-env := jinja2.NewEnvironment(nil)
+env := gojinja2.NewEnvironment(nil)
 
 env.AddTest("positive", func(value interface{}, args []interface{}) (bool, error) {
     if num, ok := value.(int64); ok {
@@ -303,7 +303,7 @@ result, _ := tmpl.Render(map[string]interface{}{"num": int64(5)})
 ### Custom Delimiters
 
 ```go
-env := jinja2.NewEnvironment(nil)
+env := gojinja2.NewEnvironment(nil)
 
 // Change delimiters to avoid conflicts
 env.SetVariableDelimiters("[[", "]]")
@@ -320,8 +320,8 @@ result, _ := tmpl.Render(map[string]interface{}{"name": "World"})
 #### FileSystemLoader
 
 ```go
-loader := jinja2.NewFileSystemLoader("./templates")
-env := jinja2.NewEnvironment(loader)
+loader := gojinja2.NewFileSystemLoader("./templates")
+env := gojinja2.NewEnvironment(loader)
 
 tmpl, err := env.GetTemplate("base.html")
 result, err := tmpl.Render(context)
@@ -330,11 +330,11 @@ result, err := tmpl.Render(context)
 #### StringLoader
 
 ```go
-loader := jinja2.NewStringLoader(map[string]string{
+loader := gojinja2.NewStringLoader(map[string]string{
     "base.html": "Hello {{ name }}",
 })
 
-env := jinja2.NewEnvironment(loader)
+env := gojinja2.NewEnvironment(loader)
 tmpl, err := env.GetTemplate("base.html")
 ```
 

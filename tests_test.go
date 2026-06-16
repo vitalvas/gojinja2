@@ -1,6 +1,7 @@
-package jinja2
+package gojinja2
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -303,6 +304,178 @@ func TestTests(t *testing.T) {
 			result, err := RenderString(tt.template, tt.context)
 			require.NoError(t, err)
 			assert.Equal(t, tt.expected, result)
+		})
+	}
+}
+
+func TestTestsOddEvenCoverage(t *testing.T) {
+	oddCases := []struct {
+		name     string
+		value    interface{}
+		expected bool
+	}{
+		{"int64 odd", int64(3), true},
+		{"int64 even", int64(4), false},
+		{"int odd", 5, true},
+		{"int even", 6, false},
+		{"float64 whole odd", float64(7), true},
+		{"float64 whole even", float64(8), false},
+		{"float64 non-whole", float64(3.5), false},
+		{"float32 whole odd", float32(9), true},
+		{"float32 whole even", float32(10), false},
+		{"float32 non-whole", float32(4.5), false},
+		{"string default", "x", false},
+	}
+
+	for _, tc := range oddCases {
+		t.Run(fmt.Sprintf("odd/%s", tc.name), func(t *testing.T) {
+			got, err := testOdd(tc.value, nil)
+			require.NoError(t, err)
+			assert.Equal(t, tc.expected, got)
+		})
+	}
+
+	evenCases := []struct {
+		name     string
+		value    interface{}
+		expected bool
+	}{
+		{"int64 even", int64(4), true},
+		{"int64 odd", int64(3), false},
+		{"int even", 6, true},
+		{"int odd", 5, false},
+		{"float64 whole even", float64(8), true},
+		{"float64 whole odd", float64(7), false},
+		{"float64 non-whole", float64(4.5), false},
+		{"float32 whole even", float32(10), true},
+		{"float32 whole odd", float32(9), false},
+		{"float32 non-whole", float32(3.5), false},
+		{"string default", "x", false},
+	}
+
+	for _, tc := range evenCases {
+		t.Run(fmt.Sprintf("even/%s", tc.name), func(t *testing.T) {
+			got, err := testEven(tc.value, nil)
+			require.NoError(t, err)
+			assert.Equal(t, tc.expected, got)
+		})
+	}
+}
+
+func TestTestsDivisibleBy(t *testing.T) {
+	cases := []struct {
+		name     string
+		value    interface{}
+		args     []interface{}
+		expected bool
+	}{
+		{"no args", int64(9), nil, false},
+		{"int64 divisible", int64(9), []interface{}{int64(3)}, true},
+		{"int64 not divisible", int64(10), []interface{}{int64(3)}, false},
+		{"int value", 9, []interface{}{3}, true},
+		{"float64 whole value", float64(9), []interface{}{int64(3)}, true},
+		{"float64 non-whole value", float64(9.5), []interface{}{int64(3)}, false},
+		{"float32 whole value", float32(9), []interface{}{int64(3)}, true},
+		{"float32 non-whole value", float32(9.5), []interface{}{int64(3)}, false},
+		{"non-numeric value", "x", []interface{}{int64(3)}, false},
+		{"int divisor", int64(9), []interface{}{3}, true},
+		{"float64 whole divisor", int64(9), []interface{}{float64(3)}, true},
+		{"float64 non-whole divisor", int64(9), []interface{}{float64(3.5)}, false},
+		{"float32 whole divisor", int64(9), []interface{}{float32(3)}, true},
+		{"float32 non-whole divisor", int64(9), []interface{}{float32(3.5)}, false},
+		{"non-numeric divisor", int64(9), []interface{}{"x"}, false},
+		{"zero divisor", int64(9), []interface{}{int64(0)}, false},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := testDivisibleBy(tc.value, tc.args)
+			require.NoError(t, err)
+			assert.Equal(t, tc.expected, got)
+		})
+	}
+}
+
+func TestTestsIterableSequence(t *testing.T) {
+	iterableCases := []struct {
+		name     string
+		value    interface{}
+		expected bool
+	}{
+		{"slice", []int{1, 2}, true},
+		{"array", [2]int{1, 2}, true},
+		{"map", map[string]int{"a": 1}, true},
+		{"string", "hello", true},
+		{"int default", 42, false},
+	}
+
+	for _, tc := range iterableCases {
+		t.Run(fmt.Sprintf("iterable/%s", tc.name), func(t *testing.T) {
+			got, err := testIterable(tc.value, nil)
+			require.NoError(t, err)
+			assert.Equal(t, tc.expected, got)
+		})
+	}
+
+	sequenceCases := []struct {
+		name     string
+		value    interface{}
+		expected bool
+	}{
+		{"slice", []int{1, 2}, true},
+		{"array", [2]int{1, 2}, true},
+		{"string", "hello", true},
+		{"map default", map[string]int{"a": 1}, false},
+		{"int default", 42, false},
+	}
+
+	for _, tc := range sequenceCases {
+		t.Run(fmt.Sprintf("sequence/%s", tc.name), func(t *testing.T) {
+			got, err := testSequence(tc.value, nil)
+			require.NoError(t, err)
+			assert.Equal(t, tc.expected, got)
+		})
+	}
+}
+
+func TestTestsUpperLower(t *testing.T) {
+	upperCases := []struct {
+		name     string
+		value    interface{}
+		expected bool
+	}{
+		{"all upper", "HELLO", true},
+		{"mixed", "Hello", false},
+		{"empty", "", false},
+		{"no letters", "123", false},
+		{"non-string", 42, false},
+	}
+
+	for _, tc := range upperCases {
+		t.Run(fmt.Sprintf("upper/%s", tc.name), func(t *testing.T) {
+			got, err := testUpper(tc.value, nil)
+			require.NoError(t, err)
+			assert.Equal(t, tc.expected, got)
+		})
+	}
+
+	lowerCases := []struct {
+		name     string
+		value    interface{}
+		expected bool
+	}{
+		{"all lower", "hello", true},
+		{"mixed", "Hello", false},
+		{"empty", "", false},
+		{"no letters", "123", false},
+		{"non-string", 42, false},
+	}
+
+	for _, tc := range lowerCases {
+		t.Run(fmt.Sprintf("lower/%s", tc.name), func(t *testing.T) {
+			got, err := testLower(tc.value, nil)
+			require.NoError(t, err)
+			assert.Equal(t, tc.expected, got)
 		})
 	}
 }

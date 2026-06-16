@@ -1,4 +1,4 @@
-package jinja2
+package gojinja2
 
 import (
 	"os"
@@ -233,4 +233,195 @@ func TestCustomDelimiters(t *testing.T) {
 			assert.Equal(t, tt.expected, result)
 		})
 	}
+}
+
+func TestLoadersCoverage(t *testing.T) {
+	t.Run("filesystem load success", func(t *testing.T) {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "tpl.txt")
+		require.NoError(t, os.WriteFile(path, []byte("file content"), 0644))
+
+		loader := NewFileSystemLoader(dir)
+		content, err := loader.Load("tpl.txt")
+		require.NoError(t, err)
+		assert.Equal(t, "file content", content)
+	})
+
+	t.Run("filesystem load missing file", func(t *testing.T) {
+		loader := NewFileSystemLoader(t.TempDir())
+		_, err := loader.Load("missing.txt")
+		require.Error(t, err)
+	})
+
+	t.Run("string load present", func(t *testing.T) {
+		loader := NewStringLoader(map[string]string{"a": "value-a"})
+		content, err := loader.Load("a")
+		require.NoError(t, err)
+		assert.Equal(t, "value-a", content)
+	})
+
+	t.Run("string load missing", func(t *testing.T) {
+		loader := NewStringLoader(map[string]string{"a": "value-a"})
+		_, err := loader.Load("b")
+		require.Error(t, err)
+	})
+}
+
+func TestGetTemplateCoverage(t *testing.T) {
+	t.Run("no loader configured", func(t *testing.T) {
+		env := NewEnvironment(nil)
+		_, err := env.GetTemplate("any")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "no loader configured")
+	})
+
+	t.Run("loader with present template", func(t *testing.T) {
+		env := NewEnvironment(NewStringLoader(map[string]string{"a": "hello"}))
+		tmpl, err := env.GetTemplate("a")
+		require.NoError(t, err)
+		assert.Equal(t, "hello", tmpl.source)
+	})
+
+	t.Run("loader with missing template", func(t *testing.T) {
+		env := NewEnvironment(NewStringLoader(map[string]string{"a": "hello"}))
+		_, err := env.GetTemplate("missing")
+		require.Error(t, err)
+	})
+}
+
+func TestRenderErrorPaths(t *testing.T) {
+	t.Run("success", func(t *testing.T) {
+		env := NewEnvironment(nil)
+		tmpl, err := env.FromString("Hello {{ name }}")
+		require.NoError(t, err)
+		result, err := tmpl.Render(map[string]interface{}{"name": "World"})
+		require.NoError(t, err)
+		assert.Equal(t, "Hello World", result)
+	})
+
+	t.Run("lexer error", func(t *testing.T) {
+		env := NewEnvironment(nil)
+		tmpl, err := env.FromString("{{ 'unterminated }}")
+		require.NoError(t, err)
+		_, err = tmpl.Render(nil)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "lexer error")
+	})
+
+	t.Run("parser error", func(t *testing.T) {
+		env := NewEnvironment(nil)
+		tmpl, err := env.FromString("{% if %}body{% endif %}")
+		require.NoError(t, err)
+		_, err = tmpl.Render(nil)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "parser error")
+	})
+
+	t.Run("evaluation error", func(t *testing.T) {
+		env := NewEnvironment(nil)
+		tmpl, err := env.FromString("{% include 'missing.html' %}")
+		require.NoError(t, err)
+		_, err = tmpl.Render(nil)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "evaluation error")
+	})
+}
+
+func TestRenderStringCoverage(t *testing.T) {
+	t.Run("success", func(t *testing.T) {
+		result, err := RenderString("Hi {{ name }}", map[string]interface{}{"name": "Bob"})
+		require.NoError(t, err)
+		assert.Equal(t, "Hi Bob", result)
+	})
+
+	t.Run("error", func(t *testing.T) {
+		_, err := RenderString("{% if %}x{% endif %}", nil)
+		require.Error(t, err)
+	})
+}
+
+func benchContext() map[string]interface{} {
+	items := make([]interface{}, 0, 20)
+	for i := 0; i < 20; i++ {
+		items = append(items, map[string]interface{}{
+			"name":   "item",
+			"value":  int64(i),
+			"active": i%2 == 0,
+		})
+	}
+	return map[string]interface{}{"items": items}
+}
+
+func BenchmarkRenderString(b *testing.B) {
+	source := `{% for item in items %}{{ item.name | upper }}={{ item.value }}{% if item.active %}*{% endif %} {% endfor %}`
+	ctx := benchContext()
+
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		if _, err := RenderString(source, ctx); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkRenderTemplate(b *testing.B) {
+	source := `{% for item in items %}{{ item.name | upper }}={{ item.value }}{% if item.active %}*{% endif %} {% endfor %}`
+	tmpl, err := NewEnvironment(nil).FromString(source)
+	if err != nil {
+		b.Fatal(err)
+	}
+	ctx := benchContext()
+
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		if _, err := tmpl.Render(ctx); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func FuzzRenderString(f *testing.F) {
+	seeds := []string{
+		"",
+		"hello {{ name }}",
+		"{% for x in items %}{{ x }}{% endfor %}",
+		"{% if cond %}yes{% else %}no{% endif %}",
+		"{{ 'a' + 'b' | upper }}",
+		"{{ items | join(', ') }}",
+		"{{",
+		"{% endfor %}",
+	}
+	for _, s := range seeds {
+		f.Add(s)
+	}
+
+	ctx := map[string]interface{}{
+		"name":  "world",
+		"cond":  true,
+		"items": []interface{}{"a", "b", "c"},
+		"x":     int64(1),
+	}
+
+	f.Fuzz(func(_ *testing.T, input string) {
+		// RenderString must never panic on arbitrary input; an error is acceptable.
+		_, _ = RenderString(input, ctx)
+	})
+}
+
+func TestTemplateASTCache(t *testing.T) {
+	tmpl, err := NewEnvironment(nil).FromString("Hello {{ name }}")
+	require.NoError(t, err)
+
+	// First render compiles and caches the AST.
+	r1, err := tmpl.Render(map[string]interface{}{"name": "a"})
+	require.NoError(t, err)
+	assert.Equal(t, "Hello a", r1)
+	require.NotNil(t, tmpl.ast)
+	cached := tmpl.ast
+
+	// Second render reuses the cached AST (no recompile) and reflects new context.
+	r2, err := tmpl.Render(map[string]interface{}{"name": "b"})
+	require.NoError(t, err)
+	assert.Equal(t, "Hello b", r2)
+	assert.Same(t, cached, tmpl.ast)
 }

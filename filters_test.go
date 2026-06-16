@@ -1,4 +1,4 @@
-package jinja2
+package gojinja2
 
 import (
 	"testing"
@@ -379,6 +379,18 @@ func TestFilters(t *testing.T) {
 				},
 			},
 			expected: "30,26",
+		},
+		{
+			name:     "map filter with wordcount",
+			template: "{{ phrases | map('wordcount') | join(',') }}",
+			context:  map[string]interface{}{"phrases": []interface{}{"hello world", "one two three"}},
+			expected: "2,3",
+		},
+		{
+			name:     "map filter with center",
+			template: "{{ words | map('center', 5) | join('|') }}",
+			context:  map[string]interface{}{"words": []interface{}{"a", "bb"}},
+			expected: "  a  | bb  ",
 		},
 		{
 			name:     "format filter",
@@ -872,5 +884,823 @@ func TestFilters(t *testing.T) {
 				assert.Equal(t, tt.expected, result)
 			}
 		})
+	}
+}
+
+func TestFilterHelpers(t *testing.T) {
+	t.Run("toString", func(t *testing.T) {
+		cases := []struct {
+			name string
+			in   interface{}
+			want string
+		}{
+			{"nil", nil, ""},
+			{"string", "abc", "abc"},
+			{"int64", int64(7), "7"},
+			{"float64", 3.5, "3.5"},
+			{"bool true", true, "True"},
+			{"bool false", false, "False"},
+			{"int", 42, "42"},
+			{"fallback", []interface{}{int64(1), int64(2)}, "[1 2]"},
+		}
+		for _, c := range cases {
+			t.Run(c.name, func(t *testing.T) {
+				assert.Equal(t, c.want, toString(c.in))
+			})
+		}
+	})
+
+	t.Run("toFloat64", func(t *testing.T) {
+		cases := []struct {
+			name string
+			in   interface{}
+			ok   bool
+			want float64
+		}{
+			{"int", 5, true, 5},
+			{"int64", int64(6), true, 6},
+			{"float64", 7.5, true, 7.5},
+			{"float32", float32(8.25), true, 8.25},
+			{"string", "x", false, 0},
+			{"nil", nil, false, 0},
+		}
+		for _, c := range cases {
+			t.Run(c.name, func(t *testing.T) {
+				got := toFloat64(c.in)
+				if !c.ok {
+					assert.Nil(t, got)
+					return
+				}
+				require.NotNil(t, got)
+				assert.Equal(t, c.want, *got)
+			})
+		}
+	})
+
+	t.Run("isEmpty", func(t *testing.T) {
+		cases := []struct {
+			name string
+			in   interface{}
+			want bool
+		}{
+			{"nil", nil, true},
+			{"empty string", "", true},
+			{"non-empty string", "x", false},
+			{"empty slice", []interface{}{}, true},
+			{"non-empty slice", []interface{}{1}, false},
+			{"empty map", map[string]interface{}{}, true},
+			{"non-empty map", map[string]interface{}{"a": 1}, false},
+			{"bool false", false, true},
+			{"bool true", true, false},
+			{"int zero", 0, true},
+			{"int non-zero", 1, false},
+			{"uint zero", uint(0), true},
+			{"uint non-zero", uint(2), false},
+			{"float zero", 0.0, true},
+			{"float non-zero", 1.5, false},
+			{"struct fallthrough", struct{ X int }{X: 1}, false},
+		}
+		for _, c := range cases {
+			t.Run(c.name, func(t *testing.T) {
+				assert.Equal(t, c.want, isEmpty(c.in))
+			})
+		}
+	})
+
+	t.Run("isNil", func(t *testing.T) {
+		var nilMap map[string]interface{}
+		var nilSlice []interface{}
+		assert.True(t, isNil(nil))
+		assert.True(t, isNil(nilMap))
+		assert.True(t, isNil(nilSlice))
+		assert.False(t, isNil(0))
+		assert.False(t, isNil("x"))
+	})
+
+	t.Run("getAttr", func(t *testing.T) {
+		type sample struct {
+			Name string
+			Age  int
+		}
+		cases := []struct {
+			name string
+			item interface{}
+			attr string
+			want interface{}
+		}{
+			{"map present", map[string]interface{}{"k": "v"}, "k", "v"},
+			{"map absent", map[string]interface{}{"k": "v"}, "missing", nil},
+			{"struct present", sample{Name: "Bob", Age: 5}, "Name", "Bob"},
+			{"struct absent", sample{Name: "Bob"}, "Missing", nil},
+			{"non-container", 42, "x", nil},
+			{"nil item", nil, "x", nil},
+		}
+		for _, c := range cases {
+			t.Run(c.name, func(t *testing.T) {
+				assert.Equal(t, c.want, getAttr(c.item, c.attr))
+			})
+		}
+	})
+
+	t.Run("compareValues", func(t *testing.T) {
+		cases := []struct {
+			name          string
+			a, b          interface{}
+			caseSensitive bool
+			want          bool
+		}{
+			{"nil a", nil, 1, false, true},
+			{"nil b", 1, nil, false, false},
+			{"string lt insensitive", "Apple", "banana", false, true},
+			{"string case sensitive", "banana", "Apple", true, false},
+			{"int lt", 1, 2, false, true},
+			{"float lt", 1.5, 2.5, false, true},
+			{"string vs number fallback", "10", int64(2), false, true},
+			{"mixed fallback", true, false, false, false},
+		}
+		for _, c := range cases {
+			t.Run(c.name, func(t *testing.T) {
+				assert.Equal(t, c.want, compareValues(c.a, c.b, c.caseSensitive))
+			})
+		}
+	})
+}
+
+func TestFilterNumericEdges(t *testing.T) {
+	t.Run("abs", func(t *testing.T) {
+		cases := []struct {
+			name    string
+			in      interface{}
+			want    interface{}
+			wantErr bool
+		}{
+			{"int64 negative", int64(-5), int64(5), false},
+			{"int64 positive", int64(5), int64(5), false},
+			{"float negative", -3.5, 3.5, false},
+			{"float positive", 3.5, 3.5, false},
+			{"int negative", -7, 7, false},
+			{"int positive", 7, 7, false},
+			{"unsupported", "x", nil, true},
+		}
+		for _, c := range cases {
+			t.Run(c.name, func(t *testing.T) {
+				got, err := filterAbs(c.in, nil)
+				if c.wantErr {
+					require.Error(t, err)
+					return
+				}
+				require.NoError(t, err)
+				assert.Equal(t, c.want, got)
+			})
+		}
+	})
+
+	t.Run("int", func(t *testing.T) {
+		got, err := filterInt(int64(3), nil)
+		require.NoError(t, err)
+		assert.Equal(t, int64(3), got)
+
+		got, err = filterInt(3.9, nil)
+		require.NoError(t, err)
+		assert.Equal(t, int64(3), got)
+
+		got, err = filterInt(5, nil)
+		require.NoError(t, err)
+		assert.Equal(t, int64(5), got)
+
+		got, err = filterInt("42", nil)
+		require.NoError(t, err)
+		assert.Equal(t, int64(42), got)
+
+		_, err = filterInt("not-a-number", nil)
+		require.Error(t, err)
+
+		_, err = filterInt(true, nil)
+		require.Error(t, err)
+	})
+
+	t.Run("float", func(t *testing.T) {
+		got, err := filterFloat(3.5, nil)
+		require.NoError(t, err)
+		assert.Equal(t, 3.5, got)
+
+		got, err = filterFloat(int64(4), nil)
+		require.NoError(t, err)
+		assert.Equal(t, 4.0, got)
+
+		got, err = filterFloat(5, nil)
+		require.NoError(t, err)
+		assert.Equal(t, 5.0, got)
+
+		got, err = filterFloat("2.5", nil)
+		require.NoError(t, err)
+		assert.Equal(t, 2.5, got)
+
+		_, err = filterFloat("nope", nil)
+		require.Error(t, err)
+
+		_, err = filterFloat(true, nil)
+		require.Error(t, err)
+	})
+
+	t.Run("sum", func(t *testing.T) {
+		_, err := filterSum("not-slice", nil)
+		require.Error(t, err)
+
+		got, err := filterSum([]interface{}{1, int64(2), 3.0, float32(4)}, nil)
+		require.NoError(t, err)
+		assert.Equal(t, int64(10), got)
+
+		got, err = filterSum([]interface{}{1.5, 2.0}, nil)
+		require.NoError(t, err)
+		assert.Equal(t, 3.5, got)
+
+		got, err = filterSum([]interface{}{int64(1), "skip", int64(2)}, nil)
+		require.NoError(t, err)
+		assert.Equal(t, int64(3), got)
+
+		got, err = filterSum([]interface{}{int64(1)}, []interface{}{int64(10)})
+		require.NoError(t, err)
+		assert.Equal(t, int64(11), got)
+
+		got, err = filterSum([]interface{}{int64(1)}, []interface{}{5})
+		require.NoError(t, err)
+		assert.Equal(t, int64(6), got)
+
+		got, err = filterSum(
+			[]interface{}{
+				map[string]interface{}{"p": int64(2)},
+				map[string]interface{}{"p": int64(3)},
+			},
+			[]interface{}{"p"},
+		)
+		require.NoError(t, err)
+		assert.Equal(t, int64(5), got)
+	})
+
+	t.Run("min/max errors and empty", func(t *testing.T) {
+		_, err := filterMin("not-slice", nil)
+		require.Error(t, err)
+		_, err = filterMax("not-slice", nil)
+		require.Error(t, err)
+
+		got, err := filterMin([]interface{}{}, nil)
+		require.NoError(t, err)
+		assert.Nil(t, got)
+
+		got, err = filterMax([]interface{}{}, nil)
+		require.NoError(t, err)
+		assert.Nil(t, got)
+
+		got, err = filterMin([]interface{}{"B", "a", "C"}, []interface{}{true})
+		require.NoError(t, err)
+		assert.Equal(t, "B", got)
+
+		got, err = filterMax([]interface{}{int64(1), int64(9), int64(3)}, nil)
+		require.NoError(t, err)
+		assert.Equal(t, int64(9), got)
+	})
+}
+
+func TestFilterSequenceEdges(t *testing.T) {
+	notSlice := "scalar"
+
+	t.Run("non-slice errors", func(t *testing.T) {
+		fns := map[string]FilterFunc{
+			"join":    filterJoin,
+			"reverse": filterReverse,
+			"first":   filterFirst,
+			"last":    filterLast,
+			"sort":    filterSort,
+			"unique":  filterUnique,
+			"slice":   filterSlice,
+			"batch":   filterBatch,
+			"groupby": filterGroupby,
+			"select":  filterSelect,
+			"reject":  filterReject,
+			"map":     filterMap,
+			"selattr": filterSelectAttr,
+			"rejattr": filterRejectAttr,
+			"min":     filterMin,
+			"max":     filterMax,
+			"sum":     filterSum,
+		}
+		for name, fn := range fns {
+			t.Run(name, func(t *testing.T) {
+				_, err := fn(notSlice, []interface{}{"x"})
+				require.Error(t, err)
+			})
+		}
+	})
+
+	t.Run("join", func(t *testing.T) {
+		_, err := filterJoin([]interface{}{"a"}, nil)
+		require.Error(t, err)
+		got, err := filterJoin([]interface{}{"a", int64(2), true}, []interface{}{"-"})
+		require.NoError(t, err)
+		assert.Equal(t, "a-2-True", got)
+	})
+
+	t.Run("reverse/first/last", func(t *testing.T) {
+		got, err := filterReverse([]interface{}{1, 2, 3}, nil)
+		require.NoError(t, err)
+		assert.Equal(t, []interface{}{3, 2, 1}, got)
+
+		got, err = filterFirst([]interface{}{}, nil)
+		require.NoError(t, err)
+		assert.Nil(t, got)
+
+		got, err = filterLast([]interface{}{}, nil)
+		require.NoError(t, err)
+		assert.Nil(t, got)
+
+		got, err = filterFirst([]interface{}{"a", "b"}, nil)
+		require.NoError(t, err)
+		assert.Equal(t, "a", got)
+
+		got, err = filterLast([]interface{}{"a", "b"}, nil)
+		require.NoError(t, err)
+		assert.Equal(t, "b", got)
+	})
+
+	t.Run("list", func(t *testing.T) {
+		got, err := filterList([]interface{}{1, 2}, nil)
+		require.NoError(t, err)
+		assert.Equal(t, []interface{}{1, 2}, got)
+
+		got, err = filterList("ab", nil)
+		require.NoError(t, err)
+		assert.Equal(t, []interface{}{"a", "b"}, got)
+
+		got, err = filterList(int64(5), nil)
+		require.NoError(t, err)
+		assert.Equal(t, []interface{}{int64(5)}, got)
+	})
+
+	t.Run("length", func(t *testing.T) {
+		got, err := filterLength("hello", nil)
+		require.NoError(t, err)
+		assert.Equal(t, int64(5), got)
+
+		got, err = filterLength([]interface{}{1, 2}, nil)
+		require.NoError(t, err)
+		assert.Equal(t, int64(2), got)
+
+		got, err = filterLength(map[string]interface{}{"a": 1}, nil)
+		require.NoError(t, err)
+		assert.Equal(t, int64(1), got)
+
+		_, err = filterLength(int64(5), nil)
+		require.Error(t, err)
+	})
+
+	t.Run("slice", func(t *testing.T) {
+		_, err := filterSlice([]interface{}{1, 2}, nil)
+		require.Error(t, err)
+		_, err = filterSlice([]interface{}{1, 2}, []interface{}{"x"})
+		require.Error(t, err)
+		_, err = filterSlice([]interface{}{1, 2}, []interface{}{0})
+		require.Error(t, err)
+
+		got, err := filterSlice([]interface{}{1, 2, 3, 4, 5}, []interface{}{2})
+		require.NoError(t, err)
+		assert.Len(t, got, 2)
+
+		got, err = filterSlice([]interface{}{1, 2, 3}, []interface{}{int64(2), "fill"})
+		require.NoError(t, err)
+		groups := got.([]interface{})
+		assert.Len(t, groups, 2)
+		assert.Equal(t, []interface{}{1, 2}, groups[0])
+		assert.Equal(t, []interface{}{3}, groups[1])
+	})
+
+	t.Run("batch", func(t *testing.T) {
+		_, err := filterBatch([]interface{}{1}, nil)
+		require.Error(t, err)
+		_, err = filterBatch([]interface{}{1}, []interface{}{"x"})
+		require.Error(t, err)
+		_, err = filterBatch([]interface{}{1}, []interface{}{0})
+		require.Error(t, err)
+
+		got, err := filterBatch([]interface{}{1, 2, 3, 4, 5}, []interface{}{int64(2)})
+		require.NoError(t, err)
+		assert.Len(t, got, 3)
+
+		got, err = filterBatch([]interface{}{1, 2, 3}, []interface{}{2, "fill"})
+		require.NoError(t, err)
+		batches := got.([]interface{})
+		assert.Equal(t, []interface{}{3, "fill"}, batches[1])
+	})
+
+	t.Run("groupby", func(t *testing.T) {
+		_, err := filterGroupby([]interface{}{1}, nil)
+		require.Error(t, err)
+		_, err = filterGroupby([]interface{}{1}, []interface{}{42})
+		require.Error(t, err)
+
+		got, err := filterGroupby(
+			[]interface{}{
+				map[string]interface{}{"c": "x", "n": "1"},
+				map[string]interface{}{"c": "y", "n": "2"},
+				map[string]interface{}{"c": "x", "n": "3"},
+			},
+			[]interface{}{"c"},
+		)
+		require.NoError(t, err)
+		assert.Len(t, got, 2)
+	})
+
+	t.Run("dictsort", func(t *testing.T) {
+		_, err := filterDictsort("not-map", nil)
+		require.Error(t, err)
+
+		got, err := filterDictsort(
+			map[string]interface{}{"b": 2, "a": 1},
+			[]interface{}{true, "key", false},
+		)
+		require.NoError(t, err)
+		pairs := got.([]interface{})
+		assert.Equal(t, []interface{}{"a", 1}, pairs[0])
+	})
+
+	t.Run("items", func(t *testing.T) {
+		got, err := filterItems(nil, nil)
+		require.NoError(t, err)
+		assert.Equal(t, []interface{}{}, got)
+
+		_, err = filterItems("not-map", nil)
+		require.Error(t, err)
+
+		got, err = filterItems(map[string]interface{}{"a": 1}, nil)
+		require.NoError(t, err)
+		assert.Len(t, got, 1)
+	})
+
+	t.Run("attr", func(t *testing.T) {
+		_, err := filterAttr(map[string]interface{}{"a": 1}, nil)
+		require.Error(t, err)
+		_, err = filterAttr(map[string]interface{}{"a": 1}, []interface{}{42})
+		require.Error(t, err)
+
+		got, err := filterAttr(map[string]interface{}{"a": "v"}, []interface{}{"a"})
+		require.NoError(t, err)
+		assert.Equal(t, "v", got)
+	})
+
+	t.Run("tojson", func(t *testing.T) {
+		got, err := filterToJSON(map[string]interface{}{"a": 1}, nil)
+		require.NoError(t, err)
+		assert.Equal(t, "{\"a\":1}", got)
+
+		got, err = filterToJSON(map[string]interface{}{"a": 1}, []interface{}{2})
+		require.NoError(t, err)
+		assert.Contains(t, got, "\n")
+
+		got, err = filterToJSON([]interface{}{1, 2}, []interface{}{int64(0)})
+		require.NoError(t, err)
+		assert.Equal(t, "[1,2]", got)
+
+		_, err = filterToJSON(make(chan int), nil)
+		require.Error(t, err)
+	})
+
+	t.Run("unique", func(t *testing.T) {
+		got, err := filterUnique([]interface{}{int64(1), int64(1), int64(2)}, nil)
+		require.NoError(t, err)
+		assert.Equal(t, []interface{}{int64(1), int64(2)}, got)
+
+		got, err = filterUnique([]interface{}{"A", "a"}, []interface{}{true})
+		require.NoError(t, err)
+		assert.Equal(t, []interface{}{"A", "a"}, got)
+	})
+
+	t.Run("sort with attribute", func(t *testing.T) {
+		got, err := filterSort(
+			[]interface{}{
+				map[string]interface{}{"n": int64(2)},
+				map[string]interface{}{"n": int64(1)},
+			},
+			[]interface{}{false, false, "n"},
+		)
+		require.NoError(t, err)
+		first := got.([]interface{})[0].(map[string]interface{})
+		assert.Equal(t, int64(1), first["n"])
+
+		got, err = filterSort([]interface{}{int64(2), int64(1)}, []interface{}{true})
+		require.NoError(t, err)
+		assert.Equal(t, []interface{}{int64(2), int64(1)}, got)
+	})
+}
+
+func TestFilterPredicateEdges(t *testing.T) {
+	items := []interface{}{int64(1), int64(2), int64(3)}
+	users := []interface{}{
+		map[string]interface{}{"name": "Alice", "age": int64(30)},
+		map[string]interface{}{"name": "Bob"},
+	}
+
+	t.Run("select/reject arg validation", func(t *testing.T) {
+		_, err := filterSelect(items, nil)
+		require.Error(t, err)
+		_, err = filterSelect(items, []interface{}{42})
+		require.Error(t, err)
+		_, err = filterSelect(items, []interface{}{"nope"})
+		require.Error(t, err)
+
+		_, err = filterReject(items, nil)
+		require.Error(t, err)
+		_, err = filterReject(items, []interface{}{42})
+		require.Error(t, err)
+		_, err = filterReject(items, []interface{}{"nope"})
+		require.Error(t, err)
+	})
+
+	t.Run("select/reject success", func(t *testing.T) {
+		got, err := filterSelect(items, []interface{}{"odd"})
+		require.NoError(t, err)
+		assert.Equal(t, []interface{}{int64(1), int64(3)}, got)
+
+		got, err = filterReject(items, []interface{}{"odd"})
+		require.NoError(t, err)
+		assert.Equal(t, []interface{}{int64(2)}, got)
+	})
+
+	t.Run("selectattr/rejectattr arg validation", func(t *testing.T) {
+		_, err := filterSelectAttr(users, nil)
+		require.Error(t, err)
+		_, err = filterSelectAttr(users, []interface{}{42})
+		require.Error(t, err)
+		_, err = filterSelectAttr(users, []interface{}{"age", 42})
+		require.Error(t, err)
+		_, err = filterSelectAttr(users, []interface{}{"age", "nope"})
+		require.Error(t, err)
+
+		_, err = filterRejectAttr(users, nil)
+		require.Error(t, err)
+		_, err = filterRejectAttr(users, []interface{}{42})
+		require.Error(t, err)
+		_, err = filterRejectAttr(users, []interface{}{"age", 42})
+		require.Error(t, err)
+		_, err = filterRejectAttr(users, []interface{}{"age", "nope"})
+		require.Error(t, err)
+	})
+
+	t.Run("selectattr/rejectattr success", func(t *testing.T) {
+		got, err := filterSelectAttr(users, []interface{}{"age"})
+		require.NoError(t, err)
+		assert.Len(t, got, 1)
+
+		got, err = filterRejectAttr(users, []interface{}{"age"})
+		require.NoError(t, err)
+		assert.Len(t, got, 1)
+
+		got, err = filterSelectAttr(users, []interface{}{"age", "defined"})
+		require.NoError(t, err)
+		assert.Len(t, got, 1)
+
+		got, err = filterRejectAttr(users, []interface{}{"age", "defined"})
+		require.NoError(t, err)
+		assert.Len(t, got, 1)
+	})
+
+	t.Run("map arg validation", func(t *testing.T) {
+		_, err := filterMap(items, nil)
+		require.Error(t, err)
+		_, err = filterMap(items, []interface{}{42})
+		require.Error(t, err)
+		_, err = filterMap(items, []interface{}{"unknownfilter"})
+		require.Error(t, err)
+		_, err = filterMap(items, []interface{}{"attribute", 42})
+		require.Error(t, err)
+	})
+
+	t.Run("map success", func(t *testing.T) {
+		got, err := filterMap([]interface{}{"a", "b"}, []interface{}{"upper"})
+		require.NoError(t, err)
+		assert.Equal(t, []interface{}{"A", "B"}, got)
+
+		got, err = filterMap(users, []interface{}{"attribute", "name"})
+		require.NoError(t, err)
+		assert.Equal(t, []interface{}{"Alice", "Bob"}, got)
+
+		got, err = filterMap(users, []interface{}{"attribute", "email", "default", "N/A"})
+		require.NoError(t, err)
+		assert.Equal(t, []interface{}{"N/A", "N/A"}, got)
+	})
+
+	t.Run("map filter error propagation", func(t *testing.T) {
+		_, err := filterMap([]interface{}{"x"}, []interface{}{"abs"})
+		require.Error(t, err)
+	})
+}
+
+func TestFilterStringEdges(t *testing.T) {
+	t.Run("default arg required", func(t *testing.T) {
+		_, err := filterDefault("x", nil)
+		require.Error(t, err)
+		got, err := filterDefault("", []interface{}{"fallback"})
+		require.NoError(t, err)
+		assert.Equal(t, "fallback", got)
+		got, err = filterDefault("value", []interface{}{"fallback"})
+		require.NoError(t, err)
+		assert.Equal(t, "value", got)
+	})
+
+	t.Run("replace requires args", func(t *testing.T) {
+		_, err := filterReplace("x", []interface{}{"only-one"})
+		require.Error(t, err)
+		got, err := filterReplace("a-a", []interface{}{"a", "b"})
+		require.NoError(t, err)
+		assert.Equal(t, "b-b", got)
+	})
+
+	t.Run("string transforms", func(t *testing.T) {
+		got, err := filterUpper("abc", nil)
+		require.NoError(t, err)
+		assert.Equal(t, "ABC", got)
+
+		got, err = filterLower("ABC", nil)
+		require.NoError(t, err)
+		assert.Equal(t, "abc", got)
+
+		got, err = filterTrim("  x  ", nil)
+		require.NoError(t, err)
+		assert.Equal(t, "x", got)
+
+		got, err = filterCapitalize("", nil)
+		require.NoError(t, err)
+		assert.Equal(t, "", got)
+
+		got, err = filterTitle("ab12 cd", nil)
+		require.NoError(t, err)
+		assert.Equal(t, "Ab12 Cd", got)
+
+		got, err = filterEscape("<a>", nil)
+		require.NoError(t, err)
+		assert.Equal(t, "&lt;a&gt;", got)
+
+		got, err = filterForceEscape("<a>", nil)
+		require.NoError(t, err)
+		assert.Equal(t, "&lt;a&gt;", got)
+
+		got, err = filterString(int64(7), nil)
+		require.NoError(t, err)
+		assert.Equal(t, "7", got)
+
+		got, err = filterSafe("<b>", nil)
+		require.NoError(t, err)
+		assert.Equal(t, "<b>", got)
+	})
+
+	t.Run("format", func(t *testing.T) {
+		got, err := filterFormat("%s-%d", []interface{}{"a", 1})
+		require.NoError(t, err)
+		assert.Equal(t, "a-1", got)
+	})
+
+	t.Run("center", func(t *testing.T) {
+		got, err := filterCenter("hi", []interface{}{int64(6)})
+		require.NoError(t, err)
+		assert.Equal(t, "  hi  ", got)
+
+		got, err = filterCenter("hi", []interface{}{6})
+		require.NoError(t, err)
+		assert.Equal(t, "  hi  ", got)
+
+		got, err = filterCenter("toolong", []interface{}{int64(3)})
+		require.NoError(t, err)
+		assert.Equal(t, "toolong", got)
+
+		got, err = filterCenter("x", nil)
+		require.NoError(t, err)
+		assert.Len(t, got, 80)
+	})
+
+	t.Run("indent", func(t *testing.T) {
+		got, err := filterIndent("a\nb", []interface{}{int64(2)})
+		require.NoError(t, err)
+		assert.Equal(t, "a\n  b", got)
+
+		got, err = filterIndent("a\nb", []interface{}{2, true})
+		require.NoError(t, err)
+		assert.Equal(t, "  a\n  b", got)
+
+		got, err = filterIndent("a\n\nb", []interface{}{int64(2), false, true})
+		require.NoError(t, err)
+		assert.Equal(t, "a\n  \n  b", got)
+
+		got, err = filterIndent("a\n\nb", []interface{}{int64(2), false, false})
+		require.NoError(t, err)
+		assert.Equal(t, "a\n\n  b", got)
+	})
+
+	t.Run("wordcount/striptags", func(t *testing.T) {
+		got, err := filterWordcount("one two three", nil)
+		require.NoError(t, err)
+		assert.Equal(t, int64(3), got)
+
+		got, err = filterStriptags("<p>hi <b>there</b></p>", nil)
+		require.NoError(t, err)
+		assert.Equal(t, "hi there", got)
+	})
+
+	t.Run("truncate", func(t *testing.T) {
+		got, err := filterTruncate("short", []interface{}{int64(20)})
+		require.NoError(t, err)
+		assert.Equal(t, "short", got)
+
+		got, err = filterTruncate("foo bar baz qux", []interface{}{9})
+		require.NoError(t, err)
+		assert.Equal(t, "foo...", got)
+
+		got, err = filterTruncate("foo bar baz qux quux", []interface{}{int64(9), true})
+		require.NoError(t, err)
+		assert.Equal(t, "foo ba...", got)
+
+		got, err = filterTruncate("abcdefghij", []interface{}{int64(8), true, "..", int64(0)})
+		require.NoError(t, err)
+		assert.Equal(t, "abcdef..", got)
+
+		got, err = filterTruncate("aaaaaaaaaa", []interface{}{int64(2), true, "...", int64(0)})
+		require.NoError(t, err)
+		assert.Equal(t, "...", got)
+
+		got, err = filterTruncate("aaaaaaaaaa", []interface{}{int64(2), false, "...", int64(0)})
+		require.NoError(t, err)
+		assert.Equal(t, "...", got)
+
+		got, err = filterTruncate("xxxxxxxxxx", []interface{}{int64(6), false, "...", int64(0)})
+		require.NoError(t, err)
+		assert.Equal(t, "xxx...", got)
+
+		// leeway provided as int (not int64) and a space exists before truncateAt
+		got, err = filterTruncate("foo bar baz qux", []interface{}{12, false, "...", 0})
+		require.NoError(t, err)
+		assert.Equal(t, "foo bar...", got)
+	})
+
+	t.Run("wordwrap", func(t *testing.T) {
+		got, err := filterWordwrap("hello world test", []interface{}{int64(10)})
+		require.NoError(t, err)
+		assert.Equal(t, "hello\nworld test", got)
+
+		got, err = filterWordwrap("verylongword", []interface{}{int64(5), true})
+		require.NoError(t, err)
+		assert.Equal(t, "veryl\nongwo\nrd", got)
+
+		got, err = filterWordwrap("short verylongword end", []interface{}{int64(5), false})
+		require.NoError(t, err)
+		assert.Equal(t, "short\nverylongword\nend", got)
+
+		got, err = filterWordwrap("a b c", []interface{}{10, true, "|"})
+		require.NoError(t, err)
+		assert.Equal(t, "a b c", got)
+
+		got, err = filterWordwrap("para1\n\npara2 words here", []interface{}{int64(8)})
+		require.NoError(t, err)
+		assert.Contains(t, got, "\n\n")
+
+		got, err = filterWordwrap("", []interface{}{int64(5)})
+		require.NoError(t, err)
+		assert.Equal(t, "", got)
+
+		got, err = filterWordwrap("   ", []interface{}{int64(5)})
+		require.NoError(t, err)
+		assert.Equal(t, "", got)
+
+		got, err = filterWordwrap("aaaaaa", []interface{}{int64(3), true})
+		require.NoError(t, err)
+		assert.Equal(t, "aaa\naaa", got)
+
+		// normal word then a long word that must be broken (flushes current line)
+		got, err = filterWordwrap("hi verylongword", []interface{}{int64(5), true})
+		require.NoError(t, err)
+		assert.Equal(t, "hi\nveryl\nongwo\nrd", got)
+	})
+}
+
+func BenchmarkFilterChain(b *testing.B) {
+	source := `{{ words | sort | unique | join(', ') | upper }}`
+	ctx := map[string]interface{}{
+		"words": []interface{}{"banana", "apple", "cherry", "apple", "banana", "date"},
+	}
+
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		if _, err := RenderString(source, ctx); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkFilterMap(b *testing.B) {
+	value := []interface{}{"alpha", "beta", "gamma", "delta", "epsilon"}
+	args := []interface{}{"upper"}
+
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		if _, err := filterMap(value, args); err != nil {
+			b.Fatal(err)
+		}
 	}
 }

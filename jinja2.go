@@ -1,4 +1,4 @@
-package jinja2
+package gojinja2
 
 import (
 	"fmt"
@@ -23,12 +23,12 @@ type Template struct {
 	name   string
 	source string
 	env    *Environment
+	ast    *ASTTemplate // cached parse result, compiled lazily on first Render
 }
 
 type TemplateLoader interface {
 	Load(name string) (string, error)
 }
-
 
 type FileSystemLoader struct {
 	searchPath string
@@ -130,21 +130,9 @@ func (e *Environment) FromString(source string) (*Template, error) {
 }
 
 func (t *Template) Render(context map[string]interface{}) (string, error) {
-	lex := NewLexer(t.source)
-	lex.SetDelimiters(
-		t.env.blockStartString, t.env.blockEndString,
-		t.env.variableStartString, t.env.variableEndString,
-		t.env.commentStartString, t.env.commentEndString,
-	)
-	tokens, err := lex.Tokenize()
+	ast, err := t.compile()
 	if err != nil {
-		return "", fmt.Errorf("lexer error in %s: %w", t.name, err)
-	}
-
-	p := NewParser(tokens)
-	ast, err := p.Parse()
-	if err != nil {
-		return "", fmt.Errorf("parser error in %s: %w", t.name, err)
+		return "", err
 	}
 
 	eval := NewEvaluator(t.env.loader)
@@ -163,6 +151,36 @@ func (t *Template) Render(context map[string]interface{}) (string, error) {
 	}
 
 	return result, nil
+}
+
+// compile lexes and parses the template source once, caching the resulting AST
+// so repeated Render calls skip both phases.
+func (t *Template) compile() (*ASTTemplate, error) {
+	if t.ast != nil {
+		return t.ast, nil
+	}
+
+	lex := NewLexer(t.source)
+	lex.SetDelimiters(Delimiters{
+		BlockStart:    t.env.blockStartString,
+		BlockEnd:      t.env.blockEndString,
+		VariableStart: t.env.variableStartString,
+		VariableEnd:   t.env.variableEndString,
+		CommentStart:  t.env.commentStartString,
+		CommentEnd:    t.env.commentEndString,
+	})
+	tokens, err := lex.Tokenize()
+	if err != nil {
+		return nil, fmt.Errorf("lexer error in %s: %w", t.name, err)
+	}
+
+	ast, err := NewParser(tokens).Parse()
+	if err != nil {
+		return nil, fmt.Errorf("parser error in %s: %w", t.name, err)
+	}
+
+	t.ast = ast
+	return ast, nil
 }
 
 func RenderString(source string, context map[string]interface{}) (string, error) {

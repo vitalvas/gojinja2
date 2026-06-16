@@ -1,18 +1,24 @@
-package jinja2
+package gojinja2
 
 import (
 	"encoding/json"
 	"fmt"
 	"html"
+	"maps"
 	"reflect"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode"
 )
 
 type FilterFunc func(value interface{}, args []interface{}) (interface{}, error)
 
-var builtinFilters = map[string]FilterFunc{
+// mappableFilters holds every built-in filter that the "map" filter can apply to
+// individual elements. It deliberately excludes "map" itself: filterMap looks
+// filters up here, so including filterMap would create a static initialization
+// cycle (builtinFilters -> filterMap -> builtinFilters).
+var mappableFilters = map[string]FilterFunc{
 	"upper":       filterUpper,
 	"lower":       filterLower,
 	"capitalize":  filterCapitalize,
@@ -37,7 +43,6 @@ var builtinFilters = map[string]FilterFunc{
 	"reject":      filterReject,
 	"selectattr":  filterSelectAttr,
 	"rejectattr":  filterRejectAttr,
-	"map":         filterMap,
 	"format":      filterFormat,
 	"center":      filterCenter,
 	"indent":      filterIndent,
@@ -59,27 +64,29 @@ var builtinFilters = map[string]FilterFunc{
 	"tojson":      filterToJSON,
 }
 
+// builtinFilters is the full registry exposed to templates: every mappable
+// filter plus "map" itself. It is assembled by allBuiltinFilters so the package
+// can avoid a static initialization cycle (filterMap reads mappableFilters).
+var builtinFilters = allBuiltinFilters()
+
+func allBuiltinFilters() map[string]FilterFunc {
+	filters := maps.Clone(mappableFilters)
+	filters["map"] = filterMap
+	return filters
+}
+
 func filterUpper(value interface{}, _ []interface{}) (interface{}, error) {
-	s, err := toString(value)
-	if err != nil {
-		return nil, err
-	}
+	s := toString(value)
 	return strings.ToUpper(s), nil
 }
 
 func filterLower(value interface{}, _ []interface{}) (interface{}, error) {
-	s, err := toString(value)
-	if err != nil {
-		return nil, err
-	}
+	s := toString(value)
 	return strings.ToLower(s), nil
 }
 
 func filterCapitalize(value interface{}, _ []interface{}) (interface{}, error) {
-	s, err := toString(value)
-	if err != nil {
-		return nil, err
-	}
+	s := toString(value)
 	if len(s) == 0 {
 		return s, nil
 	}
@@ -87,10 +94,7 @@ func filterCapitalize(value interface{}, _ []interface{}) (interface{}, error) {
 }
 
 func filterTitle(value interface{}, _ []interface{}) (interface{}, error) {
-	s, err := toString(value)
-	if err != nil {
-		return nil, err
-	}
+	s := toString(value)
 
 	// Custom title case implementation to replace deprecated strings.Title
 	var result strings.Builder
@@ -115,10 +119,7 @@ func filterTitle(value interface{}, _ []interface{}) (interface{}, error) {
 }
 
 func filterTrim(value interface{}, _ []interface{}) (interface{}, error) {
-	s, err := toString(value)
-	if err != nil {
-		return nil, err
-	}
+	s := toString(value)
 	return strings.TrimSpace(s), nil
 }
 
@@ -148,10 +149,7 @@ func filterJoin(value interface{}, args []interface{}) (interface{}, error) {
 	if len(args) == 0 {
 		return nil, fmt.Errorf("join filter requires a separator argument")
 	}
-	sep, err := toString(args[0])
-	if err != nil {
-		return nil, err
-	}
+	sep := toString(args[0])
 
 	v := reflect.ValueOf(value)
 	if v.Kind() != reflect.Slice && v.Kind() != reflect.Array {
@@ -160,11 +158,7 @@ func filterJoin(value interface{}, args []interface{}) (interface{}, error) {
 
 	var parts []string
 	for i := 0; i < v.Len(); i++ {
-		s, err := toString(v.Index(i).Interface())
-		if err != nil {
-			return nil, err
-		}
-		parts = append(parts, s)
+		parts = append(parts, toString(v.Index(i).Interface()))
 	}
 
 	return strings.Join(parts, sep), nil
@@ -233,36 +227,21 @@ func filterReplace(value interface{}, args []interface{}) (interface{}, error) {
 	if len(args) < 2 {
 		return nil, fmt.Errorf("replace filter requires old and new arguments")
 	}
-	s, err := toString(value)
-	if err != nil {
-		return nil, err
-	}
-	old, err := toString(args[0])
-	if err != nil {
-		return nil, err
-	}
-	newStr, err := toString(args[1])
-	if err != nil {
-		return nil, err
-	}
+	s := toString(value)
+	old := toString(args[0])
+	newStr := toString(args[1])
 	return strings.ReplaceAll(s, old, newStr), nil
 }
 
 func filterEscape(value interface{}, _ []interface{}) (interface{}, error) {
-	s, err := toString(value)
-	if err != nil {
-		return nil, err
-	}
+	s := toString(value)
 	return html.EscapeString(s), nil
 }
 
 func filterForceEscape(value interface{}, _ []interface{}) (interface{}, error) {
 	// In Jinja2, forceescape escapes even strings marked as safe
 	// Since this implementation doesn't track safe strings, it's equivalent to escape
-	s, err := toString(value)
-	if err != nil {
-		return nil, err
-	}
+	s := toString(value)
 	return html.EscapeString(s), nil
 }
 
@@ -305,7 +284,7 @@ func filterFloat(value interface{}, _ []interface{}) (interface{}, error) {
 }
 
 func filterString(value interface{}, _ []interface{}) (interface{}, error) {
-	return toString(value)
+	return toString(value), nil
 }
 
 func filterList(value interface{}, _ []interface{}) (interface{}, error) {
@@ -325,27 +304,27 @@ func filterList(value interface{}, _ []interface{}) (interface{}, error) {
 	}
 }
 
-func toString(value interface{}) (string, error) {
+func toString(value interface{}) string {
 	if value == nil {
-		return "", nil
+		return ""
 	}
 	switch v := value.(type) {
 	case string:
-		return v, nil
+		return v
 	case int64:
-		return fmt.Sprintf("%d", v), nil
+		return strconv.FormatInt(v, 10)
 	case float64:
-		return fmt.Sprintf("%g", v), nil
+		return strconv.FormatFloat(v, 'g', -1, 64)
 	case bool:
 		// Jinja2 uses capitalized True/False
 		if v {
-			return "True", nil
+			return "True"
 		}
-		return "False", nil
+		return "False"
 	case int:
-		return fmt.Sprintf("%d", v), nil
+		return strconv.Itoa(v)
 	default:
-		return fmt.Sprintf("%v", v), nil
+		return fmt.Sprintf("%v", v)
 	}
 }
 
@@ -355,7 +334,7 @@ func isNil(value interface{}) bool {
 	}
 	v := reflect.ValueOf(value)
 	switch v.Kind() {
-	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Ptr, reflect.Slice:
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
 		return v.IsNil()
 	}
 	return false
@@ -621,9 +600,14 @@ func filterMap(value interface{}, args []interface{}) (interface{}, error) {
 
 	filterArgs := args[1:]
 
+	filter, ok := mappableFilters[filterName]
+	if !ok {
+		return nil, fmt.Errorf("map filter: unknown filter: %s", filterName)
+	}
+
 	for i := 0; i < v.Len(); i++ {
 		item := v.Index(i).Interface()
-		transformed, err := applyBuiltinFilter(filterName, item, filterArgs)
+		transformed, err := filter(item, filterArgs)
 		if err != nil {
 			return nil, fmt.Errorf("map filter: %w", err)
 		}
@@ -631,77 +615,6 @@ func filterMap(value interface{}, args []interface{}) (interface{}, error) {
 	}
 
 	return result, nil
-}
-
-func applyBuiltinFilter(name string, value interface{}, args []interface{}) (interface{}, error) {
-	switch name {
-	case "upper":
-		return filterUpper(value, args)
-	case "lower":
-		return filterLower(value, args)
-	case "capitalize":
-		return filterCapitalize(value, args)
-	case "title":
-		return filterTitle(value, args)
-	case "trim":
-		return filterTrim(value, args)
-	case "length":
-		return filterLength(value, args)
-	case "default":
-		return filterDefault(value, args)
-	case "join":
-		return filterJoin(value, args)
-	case "reverse":
-		return filterReverse(value, args)
-	case "first":
-		return filterFirst(value, args)
-	case "last":
-		return filterLast(value, args)
-	case "abs":
-		return filterAbs(value, args)
-	case "replace":
-		return filterReplace(value, args)
-	case "escape":
-		return filterEscape(value, args)
-	case "forceescape":
-		return filterForceEscape(value, args)
-	case "safe":
-		return filterSafe(value, args)
-	case "int":
-		return filterInt(value, args)
-	case "float":
-		return filterFloat(value, args)
-	case "string":
-		return filterString(value, args)
-	case "list":
-		return filterList(value, args)
-	case "sort":
-		return filterSort(value, args)
-	case "unique":
-		return filterUnique(value, args)
-	case "slice":
-		return filterSlice(value, args)
-	case "batch":
-		return filterBatch(value, args)
-	case "sum":
-		return filterSum(value, args)
-	case "min":
-		return filterMin(value, args)
-	case "max":
-		return filterMax(value, args)
-	case "groupby":
-		return filterGroupby(value, args)
-	case "dictsort":
-		return filterDictsort(value, args)
-	case "items":
-		return filterItems(value, args)
-	case "attr":
-		return filterAttr(value, args)
-	case "tojson":
-		return filterToJSON(value, args)
-	default:
-		return nil, fmt.Errorf("unknown filter: %s", name)
-	}
 }
 
 func getAttr(item interface{}, attrName string) interface{} {
@@ -734,10 +647,7 @@ func getAttr(item interface{}, attrName string) interface{} {
 }
 
 func filterFormat(value interface{}, args []interface{}) (interface{}, error) {
-	format, err := toString(value)
-	if err != nil {
-		return nil, err
-	}
+	format := toString(value)
 
 	// Simple printf-style formatting
 	// Convert args to interface slice for fmt.Sprintf
@@ -745,10 +655,7 @@ func filterFormat(value interface{}, args []interface{}) (interface{}, error) {
 }
 
 func filterCenter(value interface{}, args []interface{}) (interface{}, error) {
-	s, err := toString(value)
-	if err != nil {
-		return nil, err
-	}
+	s := toString(value)
 
 	width := 80
 	if len(args) > 0 {
@@ -782,10 +689,7 @@ func filterCenter(value interface{}, args []interface{}) (interface{}, error) {
 }
 
 func filterIndent(value interface{}, args []interface{}) (interface{}, error) {
-	s, err := toString(value)
-	if err != nil {
-		return nil, err
-	}
+	s := toString(value)
 
 	width := 4
 	first := false
@@ -839,10 +743,7 @@ func filterIndent(value interface{}, args []interface{}) (interface{}, error) {
 }
 
 func filterWordcount(value interface{}, _ []interface{}) (interface{}, error) {
-	s, err := toString(value)
-	if err != nil {
-		return nil, err
-	}
+	s := toString(value)
 
 	// Count words by splitting on whitespace
 	words := strings.Fields(s)
@@ -850,10 +751,7 @@ func filterWordcount(value interface{}, _ []interface{}) (interface{}, error) {
 }
 
 func filterStriptags(value interface{}, _ []interface{}) (interface{}, error) {
-	s, err := toString(value)
-	if err != nil {
-		return nil, err
-	}
+	s := toString(value)
 
 	// Simple tag removal - removes content between < and >
 	var result strings.Builder
@@ -880,10 +778,7 @@ func filterStriptags(value interface{}, _ []interface{}) (interface{}, error) {
 }
 
 func filterTruncate(value interface{}, args []interface{}) (interface{}, error) {
-	s, err := toString(value)
-	if err != nil {
-		return nil, err
-	}
+	s := toString(value)
 
 	length := 255
 	killwords := false
@@ -947,10 +842,7 @@ func filterTruncate(value interface{}, args []interface{}) (interface{}, error) 
 }
 
 func filterWordwrap(value interface{}, args []interface{}) (interface{}, error) {
-	s, err := toString(value)
-	if err != nil {
-		return nil, err
-	}
+	s := toString(value)
 
 	width := 79
 	breakLongWords := true
@@ -1373,60 +1265,21 @@ func filterSum(value interface{}, args []interface{}) (interface{}, error) {
 }
 
 func filterMin(value interface{}, args []interface{}) (interface{}, error) {
-	v := reflect.ValueOf(value)
-	if v.Kind() != reflect.Slice && v.Kind() != reflect.Array {
-		return nil, fmt.Errorf("min filter: expected array or slice, got %T", value)
-	}
-
-	if v.Len() == 0 {
-		return nil, nil
-	}
-
-	caseSensitive := false
-	var attribute string
-
-	// Parse arguments
-	for _, arg := range args {
-		if b, ok := arg.(bool); ok {
-			caseSensitive = b
-		} else if s, ok := arg.(string); ok {
-			attribute = s
-		}
-	}
-
-	var minVal interface{}
-	minIdx := -1
-
-	for i := 0; i < v.Len(); i++ {
-		item := v.Index(i).Interface()
-
-		var val interface{}
-		if attribute != "" {
-			val = getAttr(item, attribute)
-		} else {
-			val = item
-		}
-
-		if minIdx == -1 {
-			minVal = val
-			minIdx = i
-		} else if compareValues(val, minVal, caseSensitive) {
-			minVal = val
-			minIdx = i
-		}
-	}
-
-	// Return the original item, not just the attribute value
-	if attribute != "" {
-		return v.Index(minIdx).Interface(), nil
-	}
-	return minVal, nil
+	return filterMinMax(value, args, false)
 }
 
 func filterMax(value interface{}, args []interface{}) (interface{}, error) {
+	return filterMinMax(value, args, true)
+}
+
+func filterMinMax(value interface{}, args []interface{}, findMax bool) (interface{}, error) {
 	v := reflect.ValueOf(value)
 	if v.Kind() != reflect.Slice && v.Kind() != reflect.Array {
-		return nil, fmt.Errorf("max filter: expected array or slice, got %T", value)
+		name := "min"
+		if findMax {
+			name = "max"
+		}
+		return nil, fmt.Errorf("%s filter: expected array or slice, got %T", name, value)
 	}
 
 	if v.Len() == 0 {
@@ -1445,8 +1298,8 @@ func filterMax(value interface{}, args []interface{}) (interface{}, error) {
 		}
 	}
 
-	var maxVal interface{}
-	maxIdx := -1
+	var bestVal interface{}
+	bestIdx := -1
 
 	for i := 0; i < v.Len(); i++ {
 		item := v.Index(i).Interface()
@@ -1458,20 +1311,28 @@ func filterMax(value interface{}, args []interface{}) (interface{}, error) {
 			val = item
 		}
 
-		if maxIdx == -1 {
-			maxVal = val
-			maxIdx = i
-		} else if compareValues(maxVal, val, caseSensitive) {
-			maxVal = val
-			maxIdx = i
+		if bestIdx == -1 {
+			bestVal = val
+			bestIdx = i
+			continue
+		}
+
+		// For min, replace when val < bestVal; for max, replace when bestVal < val.
+		better := compareValues(val, bestVal, caseSensitive)
+		if findMax {
+			better = compareValues(bestVal, val, caseSensitive)
+		}
+		if better {
+			bestVal = val
+			bestIdx = i
 		}
 	}
 
 	// Return the original item, not just the attribute value
 	if attribute != "" {
-		return v.Index(maxIdx).Interface(), nil
+		return v.Index(bestIdx).Interface(), nil
 	}
-	return maxVal, nil
+	return bestVal, nil
 }
 
 func filterGroupby(value interface{}, args []interface{}) (interface{}, error) {
@@ -1586,7 +1447,7 @@ func filterDictsort(value interface{}, args []interface{}) (interface{}, error) 
 	return result, nil
 }
 
-func filterItems(value interface{}, args []interface{}) (interface{}, error) {
+func filterItems(value interface{}, _ []interface{}) (interface{}, error) {
 	if isNil(value) {
 		return []interface{}{}, nil
 	}

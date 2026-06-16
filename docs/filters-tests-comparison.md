@@ -266,7 +266,7 @@ The for loop now supports tuple unpacking syntax:
 ### Custom Filter Example
 
 ```go
-env := jinja2.NewEnvironment(nil)
+env := gojinja2.NewEnvironment(nil)
 
 env.AddFilter("double", func(value interface{}, args []interface{}) (interface{}, error) {
     if num, ok := value.(int64); ok {
@@ -283,7 +283,7 @@ result, _ := tmpl.Render(map[string]interface{}{"num": int64(5)})
 ### Custom Test Example
 
 ```go
-env := jinja2.NewEnvironment(nil)
+env := gojinja2.NewEnvironment(nil)
 
 env.AddTest("positive", func(value interface{}, args []interface{}) (bool, error) {
     if num, ok := value.(int64); ok {

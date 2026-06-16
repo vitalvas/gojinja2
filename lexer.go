@@ -1,4 +1,4 @@
-package jinja2
+package gojinja2
 
 import (
 	"fmt"
@@ -35,17 +35,30 @@ func NewLexer(input string) *Lexer {
 	}
 }
 
-func (l *Lexer) SetDelimiters(blockStart, blockEnd, varStart, varEnd, commentStart, commentEnd string) {
-	l.blockStartString = blockStart
-	l.blockEndString = blockEnd
-	l.variableStartString = varStart
-	l.variableEndString = varEnd
-	l.commentStartString = commentStart
-	l.commentEndString = commentEnd
+// Delimiters configures the start and end markers the lexer recognizes for
+// block, variable, and comment constructs.
+type Delimiters struct {
+	BlockStart    string
+	BlockEnd      string
+	VariableStart string
+	VariableEnd   string
+	CommentStart  string
+	CommentEnd    string
+}
+
+func (l *Lexer) SetDelimiters(d Delimiters) {
+	l.blockStartString = d.BlockStart
+	l.blockEndString = d.BlockEnd
+	l.variableStartString = d.VariableStart
+	l.variableEndString = d.VariableEnd
+	l.commentStartString = d.CommentStart
+	l.commentEndString = d.CommentEnd
 }
 
 func (l *Lexer) Tokenize() ([]Token, error) {
-	var tokens []Token
+	// Pre-size to reduce slice regrowth; ~1 token per 4 input bytes is a
+	// reasonable estimate for typical templates.
+	tokens := make([]Token, 0, len(l.input)/4+8)
 
 	for l.pos < len(l.input) {
 		//nolint:gocritic // if-else chain is appropriate for lexer tokenization
@@ -57,8 +70,7 @@ func (l *Lexer) Tokenize() ([]Token, error) {
 			}
 			tokens = append(tokens, l.makeToken(TokenVariableBegin, l.variableStartString))
 
-			exprTokens := l.scanExpression(l.variableEndString)
-			tokens = append(tokens, exprTokens...)
+			tokens = l.scanExpression(l.variableEndString, tokens)
 
 			rightStrip := false
 			if l.peek() == '-' {
@@ -81,8 +93,7 @@ func (l *Lexer) Tokenize() ([]Token, error) {
 			}
 			tokens = append(tokens, l.makeToken(TokenBlockBegin, l.blockStartString))
 
-			exprTokens := l.scanExpression(l.blockEndString)
-			tokens = append(tokens, exprTokens...)
+			tokens = l.scanExpression(l.blockEndString, tokens)
 
 			rightStrip := false
 			if l.peek() == '-' {
@@ -153,8 +164,7 @@ func (l *Lexer) scanComment() bool {
 }
 
 //nolint:gocyclo // lexer expression scanner requires handling many token types
-func (l *Lexer) scanExpression(terminator string) []Token {
-	var tokens []Token
+func (l *Lexer) scanExpression(terminator string, tokens []Token) []Token {
 	l.skipWhitespace()
 
 	for l.pos < len(l.input) && !l.peek2(terminator) {
