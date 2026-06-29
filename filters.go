@@ -714,6 +714,9 @@ func filterIndent(value interface{}, args []interface{}) (interface{}, error) {
 		}
 	}
 
+	if width < 0 {
+		width = 0
+	}
 	indentation := strings.Repeat(" ", width)
 	lines := strings.Split(s, "\n")
 	var result strings.Builder
@@ -822,13 +825,20 @@ func filterTruncate(value interface{}, args []interface{}) (interface{}, error) 
 		if length <= len(end) {
 			return end, nil
 		}
-		return s[:length-len(end)] + end, nil
+		cut := length - len(end)
+		if cut > len(s) {
+			cut = len(s)
+		}
+		return s[:cut] + end, nil
 	}
 
 	// Find last space before length
 	truncateAt := length - len(end)
 	if truncateAt <= 0 {
 		return end, nil
+	}
+	if truncateAt > len(s) {
+		truncateAt = len(s)
 	}
 
 	// Find the last space before truncateAt
@@ -865,6 +875,12 @@ func filterWordwrap(value interface{}, args []interface{}) (interface{}, error) 
 		if ws, ok := args[2].(string); ok {
 			wrapstring = ws
 		}
+	}
+
+	// A width below 1 would make the long-word break loop slice negatively or
+	// never advance; clamp to a minimum of 1.
+	if width < 1 {
+		width = 1
 	}
 
 	// Split into paragraphs (preserve existing newlines)

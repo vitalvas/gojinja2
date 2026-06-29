@@ -1594,6 +1594,28 @@ func TestFilterStringEdges(t *testing.T) {
 		assert.Equal(t, "a\n\n  b", got)
 	})
 
+	t.Run("negative width does not panic", func(t *testing.T) {
+		// Regression: negative widths previously panicked (strings.Repeat /
+		// negative slice). They must clamp and return a valid string instead.
+		neg := []interface{}{int64(-5)}
+
+		got, err := filterIndent("a\nb", neg)
+		require.NoError(t, err)
+		assert.Equal(t, "a\nb", got)
+
+		got, err = filterWordwrap("the quick brown fox", neg)
+		require.NoError(t, err)
+		assert.NotNil(t, got)
+
+		got, err = filterTruncate("hello world example", []interface{}{int64(1000), false, "...", int64(-2000)})
+		require.NoError(t, err)
+		assert.NotNil(t, got)
+
+		got, err = filterCenter("hi", neg)
+		require.NoError(t, err)
+		assert.Equal(t, "hi", got)
+	})
+
 	t.Run("wordcount/striptags", func(t *testing.T) {
 		got, err := filterWordcount("one two three", nil)
 		require.NoError(t, err)
@@ -1703,4 +1725,39 @@ func BenchmarkFilterMap(b *testing.B) {
 			b.Fatal(err)
 		}
 	}
+}
+
+func FuzzFilters(f *testing.F) {
+	seeds := []struct {
+		s string
+		n int
+	}{
+		{"", 0},
+		{"hello world", 5},
+		{"a", 1},
+		{"the quick brown fox", 10},
+		{"multi\nline\ntext", 4},
+		{"<b>tag</b> & 'quote'", 8},
+		{"word", -1},
+		{"verylongsingleword", 3},
+	}
+	for _, s := range seeds {
+		f.Add(s.s, s.n)
+	}
+
+	f.Fuzz(func(_ *testing.T, s string, n int) {
+		// String filters that perform index/width arithmetic must never panic
+		// on arbitrary input or widths (including negative and oversized).
+		width := []interface{}{int64(n)}
+		_, _ = filterTruncate(s, width)
+		_, _ = filterCenter(s, width)
+		_, _ = filterIndent(s, width)
+		_, _ = filterWordwrap(s, width)
+		_, _ = filterUpper(s, nil)
+		_, _ = filterLower(s, nil)
+		_, _ = filterTitle(s, nil)
+		_, _ = filterTrim(s, nil)
+		_, _ = filterStriptags(s, nil)
+		_, _ = filterWordcount(s, nil)
+	})
 }

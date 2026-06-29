@@ -479,3 +479,46 @@ func TestTestsUpperLower(t *testing.T) {
 		})
 	}
 }
+
+func BenchmarkTests(b *testing.B) {
+	source := `{% for n in nums %}{% if n is odd %}o{% elif n is divisibleby(4) %}q{% else %}e{% endif %}{% endfor %}`
+	tmpl, err := NewEnvironment(nil).FromString(source)
+	if err != nil {
+		b.Fatal(err)
+	}
+	nums := make([]interface{}, 0, 30)
+	for i := 0; i < 30; i++ {
+		nums = append(nums, int64(i))
+	}
+	ctx := map[string]interface{}{"nums": nums}
+
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		if _, err := tmpl.Render(ctx); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func FuzzTests(f *testing.F) {
+	seeds := []string{
+		"{% if x is defined %}y{% endif %}",
+		"{% if x is odd %}y{% endif %}",
+		"{% if x is even %}y{% endif %}",
+		"{% if x is divisibleby(3) %}y{% endif %}",
+		"{% if x is iterable %}y{% endif %}",
+		"{% if x is string %}y{% endif %}",
+		"{% if x is upper %}y{% endif %}",
+		"{% if x is none %}y{% endif %}",
+	}
+	for _, s := range seeds {
+		f.Add(s)
+	}
+
+	ctx := map[string]interface{}{"x": int64(6)}
+
+	f.Fuzz(func(_ *testing.T, input string) {
+		// Rendering an arbitrary "is test" template must never panic.
+		_, _ = RenderString(input, ctx)
+	})
+}

@@ -425,3 +425,40 @@ func TestTemplateASTCache(t *testing.T) {
 	assert.Equal(t, "Hello b", r2)
 	assert.Same(t, cached, tmpl.ast)
 }
+
+func FuzzRenderCustomDelimiters(f *testing.F) {
+	seeds := []string{
+		"",
+		"[[ name ]]",
+		"[% for x in items %][[ x ]][% endfor %]",
+		"[* comment *]",
+		"[% if cond %]y[% else %]n[% endif %]",
+		"[[",
+		"[% endfor %]",
+		"mixed {{ ignored }} [[ name ]]",
+	}
+	for _, s := range seeds {
+		f.Add(s)
+	}
+
+	ctx := map[string]interface{}{
+		"name":  "world",
+		"cond":  true,
+		"items": []interface{}{"a", "b"},
+		"x":     int64(1),
+	}
+
+	f.Fuzz(func(_ *testing.T, input string) {
+		// Rendering with non-default delimiters must never panic; an error is
+		// acceptable. This exercises a distinct lexer configuration path.
+		env := NewEnvironment(nil)
+		env.SetVariableDelimiters("[[", "]]")
+		env.SetBlockDelimiters("[%", "%]")
+		env.SetCommentDelimiters("[*", "*]")
+		tmpl, err := env.FromString(input)
+		if err != nil {
+			return
+		}
+		_, _ = tmpl.Render(ctx)
+	})
+}

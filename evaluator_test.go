@@ -1234,3 +1234,54 @@ func TestEvaluatorLess(t *testing.T) {
 		})
 	}
 }
+
+func BenchmarkEval(b *testing.B) {
+	source := `{% for item in items %}{{ item.name }}={{ item.value }}{% if item.active %}*{% endif %} {% endfor %}`
+	tokens, err := NewLexer(source).Tokenize()
+	if err != nil {
+		b.Fatal(err)
+	}
+	ast, err := NewParser(tokens).Parse()
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	items := make([]interface{}, 0, 20)
+	for i := 0; i < 20; i++ {
+		items = append(items, map[string]interface{}{
+			"name":   "item",
+			"value":  int64(i),
+			"active": i%2 == 0,
+		})
+	}
+	ctx := map[string]interface{}{"items": items}
+
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		eval := NewEvaluator(nil)
+		eval.SetContext(ctx)
+		if _, err := eval.Eval(ast); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkRenderConditional(b *testing.B) {
+	source := `{% for n in nums %}{% if n >= 90 %}A{% elif n >= 80 %}B{% elif n >= 70 %}C{% else %}F{% endif %}{% endfor %}`
+	tmpl, err := NewEnvironment(nil).FromString(source)
+	if err != nil {
+		b.Fatal(err)
+	}
+	nums := make([]interface{}, 0, 30)
+	for i := 0; i < 30; i++ {
+		nums = append(nums, int64(60+i))
+	}
+	ctx := map[string]interface{}{"nums": nums}
+
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		if _, err := tmpl.Render(ctx); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
