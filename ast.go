@@ -81,7 +81,7 @@ func (*IdentifierExpr) node()       {}
 func (*IdentifierExpr) expression() {}
 
 type LiteralExpr struct {
-	Value interface{}
+	Value any
 }
 
 func (*LiteralExpr) node()       {}

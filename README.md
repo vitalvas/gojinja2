@@ -70,7 +70,7 @@ This implementation focuses on the most commonly used Jinja2 features, providing
 ## Installation
 
 ```bash
-go get github.com/vitalvas/gojinja2
+go get go.vitalvas.com/gojinja2
 ```
 
 ## Quick Start
@@ -80,7 +80,7 @@ package main
 
 import (
     "fmt"
-    "github.com/vitalvas/gojinja2"
+    "go.vitalvas.com/gojinja2"
 )
 
 func main() {

@@ -12,289 +12,289 @@ func TestTests(t *testing.T) {
 	tests := []struct {
 		name     string
 		template string
-		context  map[string]interface{}
+		context  map[string]any
 		expected string
 	}{
 		{
 			name:     "defined test",
 			template: "{% if name is defined %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"name": "alice"},
+			context:  map[string]any{"name": "alice"},
 			expected: "yes",
 		},
 		{
 			name:     "undefined test",
 			template: "{% if name is undefined %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{},
+			context:  map[string]any{},
 			expected: "yes",
 		},
 		{
 			name:     "odd test",
 			template: "{% if num is odd %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"num": int64(3)},
+			context:  map[string]any{"num": int64(3)},
 			expected: "yes",
 		},
 		{
 			name:     "even test",
 			template: "{% if num is even %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"num": int64(4)},
+			context:  map[string]any{"num": int64(4)},
 			expected: "yes",
 		},
 		{
 			name:     "divisibleby test",
 			template: "{% if num is divisibleby(3) %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"num": int64(9)},
+			context:  map[string]any{"num": int64(9)},
 			expected: "yes",
 		},
 		{
 			name:     "string test",
 			template: "{% if value is string %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"value": "hello"},
+			context:  map[string]any{"value": "hello"},
 			expected: "yes",
 		},
 		{
 			name:     "number test",
 			template: "{% if value is number %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"value": int64(42)},
+			context:  map[string]any{"value": int64(42)},
 			expected: "yes",
 		},
 		{
 			name:     "none test",
 			template: "{% if value is none %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"value": nil},
+			context:  map[string]any{"value": nil},
 			expected: "yes",
 		},
 		{
 			name:     "boolean test with true",
 			template: "{% if value is boolean %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"value": true},
+			context:  map[string]any{"value": true},
 			expected: "yes",
 		},
 		{
 			name:     "boolean test with false",
 			template: "{% if value is boolean %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"value": false},
+			context:  map[string]any{"value": false},
 			expected: "yes",
 		},
 		{
 			name:     "boolean test with non-boolean",
 			template: "{% if value is boolean %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"value": "true"},
+			context:  map[string]any{"value": "true"},
 			expected: "no",
 		},
 		{
 			name:     "boolean test with int",
 			template: "{% if value is boolean %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"value": 1},
+			context:  map[string]any{"value": 1},
 			expected: "no",
 		},
 		{
 			name:     "true test with true",
 			template: "{% if value is true %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"value": true},
+			context:  map[string]any{"value": true},
 			expected: "yes",
 		},
 		{
 			name:     "true test with false",
 			template: "{% if value is true %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"value": false},
+			context:  map[string]any{"value": false},
 			expected: "no",
 		},
 		{
 			name:     "true test with truthy value",
 			template: "{% if value is true %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"value": 1},
+			context:  map[string]any{"value": 1},
 			expected: "no",
 		},
 		{
 			name:     "false test with false",
 			template: "{% if value is false %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"value": false},
+			context:  map[string]any{"value": false},
 			expected: "yes",
 		},
 		{
 			name:     "false test with true",
 			template: "{% if value is false %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"value": true},
+			context:  map[string]any{"value": true},
 			expected: "no",
 		},
 		{
 			name:     "false test with falsy value",
 			template: "{% if value is false %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"value": 0},
+			context:  map[string]any{"value": 0},
 			expected: "no",
 		},
 		{
 			name:     "false test with nil",
 			template: "{% if value is false %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"value": nil},
+			context:  map[string]any{"value": nil},
 			expected: "no",
 		},
 		{
 			name:     "iterable test",
 			template: "{% if value is iterable %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"value": []interface{}{1, 2, 3}},
+			context:  map[string]any{"value": []any{1, 2, 3}},
 			expected: "yes",
 		},
 		{
 			name:     "mapping test",
 			template: "{% if value is mapping %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"value": map[string]interface{}{"key": "value"}},
+			context:  map[string]any{"value": map[string]any{"key": "value"}},
 			expected: "yes",
 		},
 		{
 			name:     "sequence test",
 			template: "{% if value is sequence %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"value": []interface{}{1, 2, 3}},
+			context:  map[string]any{"value": []any{1, 2, 3}},
 			expected: "yes",
 		},
 		{
 			name:     "upper test",
 			template: "{% if value is upper %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"value": "HELLO"},
+			context:  map[string]any{"value": "HELLO"},
 			expected: "yes",
 		},
 		{
 			name:     "lower test",
 			template: "{% if value is lower %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"value": "hello"},
+			context:  map[string]any{"value": "hello"},
 			expected: "yes",
 		},
 		{
 			name:     "negated test",
 			template: "{% if num is not odd %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"num": int64(4)},
+			context:  map[string]any{"num": int64(4)},
 			expected: "yes",
 		},
 		{
 			name:     "odd test with int",
 			template: "{% if num is odd %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"num": 3},
+			context:  map[string]any{"num": 3},
 			expected: "yes",
 		},
 		{
 			name:     "even test with int",
 			template: "{% if num is even %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"num": 4},
+			context:  map[string]any{"num": 4},
 			expected: "yes",
 		},
 		{
 			name:     "divisibleby with int",
 			template: "{% if num is divisibleby(3) %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"num": 9},
+			context:  map[string]any{"num": 9},
 			expected: "yes",
 		},
 		{
 			name:     "divisibleby with int64",
 			template: "{% if num is divisibleby(3) %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"num": int64(12)},
+			context:  map[string]any{"num": int64(12)},
 			expected: "yes",
 		},
 		{
 			name:     "number test with int",
 			template: "{% if value is number %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"value": 42},
+			context:  map[string]any{"value": 42},
 			expected: "yes",
 		},
 		{
 			name:     "number test with float",
 			template: "{% if value is number %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"value": 3.14},
+			context:  map[string]any{"value": 3.14},
 			expected: "yes",
 		},
 		{
 			name:     "iterable test with string",
 			template: "{% if value is iterable %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"value": "hello"},
+			context:  map[string]any{"value": "hello"},
 			expected: "yes",
 		},
 		{
 			name:     "sequence test with array",
 			template: "{% if value is sequence %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"value": []interface{}{1, 2, 3}},
+			context:  map[string]any{"value": []any{1, 2, 3}},
 			expected: "yes",
 		},
 		{
 			name:     "upper test with mixed case",
 			template: "{% if value is upper %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"value": "HeLLO"},
+			context:  map[string]any{"value": "HeLLO"},
 			expected: "no",
 		},
 		{
 			name:     "lower test with mixed case",
 			template: "{% if value is lower %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"value": "HeLLo"},
+			context:  map[string]any{"value": "HeLLo"},
 			expected: "no",
 		},
 		{
 			name:     "string is sequence",
 			template: "{% if value is sequence %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"value": "hello"},
+			context:  map[string]any{"value": "hello"},
 			expected: "yes",
 		},
 		{
 			name:     "odd test with float64",
 			template: "{% if num is odd %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"num": 3.0},
+			context:  map[string]any{"num": 3.0},
 			expected: "yes",
 		},
 		{
 			name:     "even test with float64",
 			template: "{% if num is even %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"num": 4.0},
+			context:  map[string]any{"num": 4.0},
 			expected: "yes",
 		},
 		{
 			name:     "divisibleby with float64 value",
 			template: "{% if num is divisibleby(3) %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"num": 9.0},
+			context:  map[string]any{"num": 9.0},
 			expected: "yes",
 		},
 		{
 			name:     "divisibleby with float64 divisor",
 			template: "{% if num is divisibleby(divisor) %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"num": int64(9), "divisor": 3.0},
+			context:  map[string]any{"num": int64(9), "divisor": 3.0},
 			expected: "yes",
 		},
 		{
 			name:     "odd test with non-whole float",
 			template: "{% if num is odd %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"num": 3.5},
+			context:  map[string]any{"num": 3.5},
 			expected: "no",
 		},
 		{
 			name:     "even test with non-whole float",
 			template: "{% if num is even %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"num": 4.5},
+			context:  map[string]any{"num": 4.5},
 			expected: "no",
 		},
 		{
 			name:     "upper test with empty string",
 			template: "{% if value is upper %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"value": ""},
+			context:  map[string]any{"value": ""},
 			expected: "no",
 		},
 		{
 			name:     "lower test with empty string",
 			template: "{% if value is lower %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"value": ""},
+			context:  map[string]any{"value": ""},
 			expected: "no",
 		},
 		{
 			name:     "upper test with numbers",
 			template: "{% if value is upper %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"value": "123"},
+			context:  map[string]any{"value": "123"},
 			expected: "no",
 		},
 		{
 			name:     "lower test with special chars",
 			template: "{% if value is lower %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"value": "!!!"},
+			context:  map[string]any{"value": "!!!"},
 			expected: "no",
 		},
 		{
 			name:     "mapping test with nil",
 			template: "{% if value is mapping %}yes{% else %}no{% endif %}",
-			context:  map[string]interface{}{"value": nil},
+			context:  map[string]any{"value": nil},
 			expected: "no",
 		},
 	}
@@ -311,7 +311,7 @@ func TestTests(t *testing.T) {
 func TestTestsOddEvenCoverage(t *testing.T) {
 	oddCases := []struct {
 		name     string
-		value    interface{}
+		value    any
 		expected bool
 	}{
 		{"int64 odd", int64(3), true},
@@ -337,7 +337,7 @@ func TestTestsOddEvenCoverage(t *testing.T) {
 
 	evenCases := []struct {
 		name     string
-		value    interface{}
+		value    any
 		expected bool
 	}{
 		{"int64 even", int64(4), true},
@@ -365,26 +365,26 @@ func TestTestsOddEvenCoverage(t *testing.T) {
 func TestTestsDivisibleBy(t *testing.T) {
 	cases := []struct {
 		name     string
-		value    interface{}
-		args     []interface{}
+		value    any
+		args     []any
 		expected bool
 	}{
 		{"no args", int64(9), nil, false},
-		{"int64 divisible", int64(9), []interface{}{int64(3)}, true},
-		{"int64 not divisible", int64(10), []interface{}{int64(3)}, false},
-		{"int value", 9, []interface{}{3}, true},
-		{"float64 whole value", float64(9), []interface{}{int64(3)}, true},
-		{"float64 non-whole value", float64(9.5), []interface{}{int64(3)}, false},
-		{"float32 whole value", float32(9), []interface{}{int64(3)}, true},
-		{"float32 non-whole value", float32(9.5), []interface{}{int64(3)}, false},
-		{"non-numeric value", "x", []interface{}{int64(3)}, false},
-		{"int divisor", int64(9), []interface{}{3}, true},
-		{"float64 whole divisor", int64(9), []interface{}{float64(3)}, true},
-		{"float64 non-whole divisor", int64(9), []interface{}{float64(3.5)}, false},
-		{"float32 whole divisor", int64(9), []interface{}{float32(3)}, true},
-		{"float32 non-whole divisor", int64(9), []interface{}{float32(3.5)}, false},
-		{"non-numeric divisor", int64(9), []interface{}{"x"}, false},
-		{"zero divisor", int64(9), []interface{}{int64(0)}, false},
+		{"int64 divisible", int64(9), []any{int64(3)}, true},
+		{"int64 not divisible", int64(10), []any{int64(3)}, false},
+		{"int value", 9, []any{3}, true},
+		{"float64 whole value", float64(9), []any{int64(3)}, true},
+		{"float64 non-whole value", float64(9.5), []any{int64(3)}, false},
+		{"float32 whole value", float32(9), []any{int64(3)}, true},
+		{"float32 non-whole value", float32(9.5), []any{int64(3)}, false},
+		{"non-numeric value", "x", []any{int64(3)}, false},
+		{"int divisor", int64(9), []any{3}, true},
+		{"float64 whole divisor", int64(9), []any{float64(3)}, true},
+		{"float64 non-whole divisor", int64(9), []any{float64(3.5)}, false},
+		{"float32 whole divisor", int64(9), []any{float32(3)}, true},
+		{"float32 non-whole divisor", int64(9), []any{float32(3.5)}, false},
+		{"non-numeric divisor", int64(9), []any{"x"}, false},
+		{"zero divisor", int64(9), []any{int64(0)}, false},
 	}
 
 	for _, tc := range cases {
@@ -399,7 +399,7 @@ func TestTestsDivisibleBy(t *testing.T) {
 func TestTestsIterableSequence(t *testing.T) {
 	iterableCases := []struct {
 		name     string
-		value    interface{}
+		value    any
 		expected bool
 	}{
 		{"slice", []int{1, 2}, true},
@@ -419,7 +419,7 @@ func TestTestsIterableSequence(t *testing.T) {
 
 	sequenceCases := []struct {
 		name     string
-		value    interface{}
+		value    any
 		expected bool
 	}{
 		{"slice", []int{1, 2}, true},
@@ -441,7 +441,7 @@ func TestTestsIterableSequence(t *testing.T) {
 func TestTestsUpperLower(t *testing.T) {
 	upperCases := []struct {
 		name     string
-		value    interface{}
+		value    any
 		expected bool
 	}{
 		{"all upper", "HELLO", true},
@@ -461,7 +461,7 @@ func TestTestsUpperLower(t *testing.T) {
 
 	lowerCases := []struct {
 		name     string
-		value    interface{}
+		value    any
 		expected bool
 	}{
 		{"all lower", "hello", true},
@@ -486,11 +486,11 @@ func BenchmarkTests(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	nums := make([]interface{}, 0, 30)
-	for i := 0; i < 30; i++ {
+	nums := make([]any, 0, 30)
+	for i := range 30 {
 		nums = append(nums, int64(i))
 	}
-	ctx := map[string]interface{}{"nums": nums}
+	ctx := map[string]any{"nums": nums}
 
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
@@ -515,7 +515,7 @@ func FuzzTests(f *testing.F) {
 		f.Add(s)
 	}
 
-	ctx := map[string]interface{}{"x": int64(6)}
+	ctx := map[string]any{"x": int64(6)}
 
 	f.Fuzz(func(_ *testing.T, input string) {
 		// Rendering an arbitrary "is test" template must never panic.

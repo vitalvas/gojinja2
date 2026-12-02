@@ -11,7 +11,7 @@ func TestWhitespaceControl(t *testing.T) {
 	tests := []struct {
 		name     string
 		template string
-		context  map[string]interface{}
+		context  map[string]any
 		expected string
 	}{
 		{
@@ -41,7 +41,7 @@ func TestWhitespaceControl(t *testing.T) {
 		{
 			name:     "whitespace control in for loop",
 			template: "{%- for i in items -%}\n{{ i }}\n{%- endfor -%}",
-			context:  map[string]interface{}{"items": []interface{}{"a", "b"}},
+			context:  map[string]any{"items": []any{"a", "b"}},
 			expected: "ab",
 		},
 	}

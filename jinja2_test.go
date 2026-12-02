@@ -13,7 +13,7 @@ func TestRenderString(t *testing.T) {
 	tests := []struct {
 		name     string
 		template string
-		context  map[string]interface{}
+		context  map[string]any
 		expected string
 	}{
 		{
@@ -25,13 +25,13 @@ func TestRenderString(t *testing.T) {
 		{
 			name:     "variable substitution",
 			template: "Hello {{ name }}",
-			context:  map[string]interface{}{"name": "Alice"},
+			context:  map[string]any{"name": "Alice"},
 			expected: "Hello Alice",
 		},
 		{
 			name:     "multiple variables",
 			template: "{{ greeting }} {{ name }}",
-			context:  map[string]interface{}{"greeting": "Hello", "name": "Bob"},
+			context:  map[string]any{"greeting": "Hello", "name": "Bob"},
 			expected: "Hello Bob",
 		},
 	}
@@ -78,7 +78,7 @@ func TestInclude(t *testing.T) {
 	tmpl, err := env.GetTemplate("main.html")
 	require.NoError(t, err)
 
-	result, err := tmpl.Render(map[string]interface{}{"title": "Test"})
+	result, err := tmpl.Render(map[string]any{"title": "Test"})
 	require.NoError(t, err)
 	assert.Equal(t, "Header: Test Content Footer", result)
 }
@@ -86,7 +86,7 @@ func TestInclude(t *testing.T) {
 func TestEnvironment(t *testing.T) {
 	t.Run("custom filter", func(t *testing.T) {
 		env := NewEnvironment(nil)
-		env.AddFilter("double", func(value interface{}, _ []interface{}) (interface{}, error) {
+		env.AddFilter("double", func(value any, _ []any) (any, error) {
 			if num, ok := value.(int64); ok {
 				return num * 2, nil
 			}
@@ -96,14 +96,14 @@ func TestEnvironment(t *testing.T) {
 		tmpl, err := env.FromString("{{ num | double }}")
 		require.NoError(t, err)
 
-		result, err := tmpl.Render(map[string]interface{}{"num": int64(5)})
+		result, err := tmpl.Render(map[string]any{"num": int64(5)})
 		require.NoError(t, err)
 		assert.Equal(t, "10", result)
 	})
 
 	t.Run("custom test", func(t *testing.T) {
 		env := NewEnvironment(nil)
-		env.AddTest("positive", func(value interface{}, _ []interface{}) (bool, error) {
+		env.AddTest("positive", func(value any, _ []any) (bool, error) {
 			if num, ok := value.(int64); ok {
 				return num > 0, nil
 			}
@@ -113,7 +113,7 @@ func TestEnvironment(t *testing.T) {
 		tmpl, err := env.FromString("{% if num is positive %}yes{% else %}no{% endif %}")
 		require.NoError(t, err)
 
-		result, err := tmpl.Render(map[string]interface{}{"num": int64(5)})
+		result, err := tmpl.Render(map[string]any{"num": int64(5)})
 		require.NoError(t, err)
 		assert.Equal(t, "yes", result)
 	})
@@ -128,7 +128,7 @@ func TestStringLoader(t *testing.T) {
 	tmpl, err := env.GetTemplate("base.html")
 	require.NoError(t, err)
 
-	result, err := tmpl.Render(map[string]interface{}{"content": "Hello"})
+	result, err := tmpl.Render(map[string]any{"content": "Hello"})
 	require.NoError(t, err)
 	assert.Equal(t, "Base: Hello", result)
 }
@@ -137,14 +137,14 @@ func TestCustomDelimiters(t *testing.T) {
 	tests := []struct {
 		name     string
 		template string
-		context  map[string]interface{}
+		context  map[string]any
 		setup    func(*Environment)
 		expected string
 	}{
 		{
 			name:     "custom variable delimiters",
 			template: "[[ name ]]",
-			context:  map[string]interface{}{"name": "World"},
+			context:  map[string]any{"name": "World"},
 			setup: func(env *Environment) {
 				env.SetVariableDelimiters("[[", "]]")
 			},
@@ -153,7 +153,7 @@ func TestCustomDelimiters(t *testing.T) {
 		{
 			name:     "custom block delimiters",
 			template: "[% if true %]yes[% endif %]",
-			context:  map[string]interface{}{},
+			context:  map[string]any{},
 			setup: func(env *Environment) {
 				env.SetBlockDelimiters("[%", "%]")
 			},
@@ -162,7 +162,7 @@ func TestCustomDelimiters(t *testing.T) {
 		{
 			name:     "custom comment delimiters",
 			template: "before[* comment *]after",
-			context:  map[string]interface{}{},
+			context:  map[string]any{},
 			setup: func(env *Environment) {
 				env.SetCommentDelimiters("[*", "*]")
 			},
@@ -171,7 +171,7 @@ func TestCustomDelimiters(t *testing.T) {
 		{
 			name:     "all custom delimiters",
 			template: "[% if true %]Hello [[ name ]][% endif %][* comment *]",
-			context:  map[string]interface{}{"name": "World"},
+			context:  map[string]any{"name": "World"},
 			setup: func(env *Environment) {
 				env.SetVariableDelimiters("[[", "]]")
 				env.SetBlockDelimiters("[%", "%]")
@@ -182,7 +182,7 @@ func TestCustomDelimiters(t *testing.T) {
 		{
 			name:     "custom delimiters with for loop",
 			template: "[% for item in items %][[ item ]] [% endfor %]",
-			context:  map[string]interface{}{"items": []interface{}{"a", "b", "c"}},
+			context:  map[string]any{"items": []any{"a", "b", "c"}},
 			setup: func(env *Environment) {
 				env.SetVariableDelimiters("[[", "]]")
 				env.SetBlockDelimiters("[%", "%]")
@@ -192,7 +192,7 @@ func TestCustomDelimiters(t *testing.T) {
 		{
 			name:     "custom delimiters with filters",
 			template: "[[ name | upper ]]",
-			context:  map[string]interface{}{"name": "hello"},
+			context:  map[string]any{"name": "hello"},
 			setup: func(env *Environment) {
 				env.SetVariableDelimiters("[[", "]]")
 			},
@@ -201,7 +201,7 @@ func TestCustomDelimiters(t *testing.T) {
 		{
 			name:     "custom delimiters with whitespace control",
 			template: "[%- if true -%]test[%- endif -%]",
-			context:  map[string]interface{}{},
+			context:  map[string]any{},
 			setup: func(env *Environment) {
 				env.SetBlockDelimiters("[%", "%]")
 			},
@@ -210,7 +210,7 @@ func TestCustomDelimiters(t *testing.T) {
 		{
 			name:     "custom comment with whitespace control",
 			template: "before[*- comment -*]after",
-			context:  map[string]interface{}{},
+			context:  map[string]any{},
 			setup: func(env *Environment) {
 				env.SetCommentDelimiters("[*", "*]")
 			},
@@ -294,7 +294,7 @@ func TestRenderErrorPaths(t *testing.T) {
 		env := NewEnvironment(nil)
 		tmpl, err := env.FromString("Hello {{ name }}")
 		require.NoError(t, err)
-		result, err := tmpl.Render(map[string]interface{}{"name": "World"})
+		result, err := tmpl.Render(map[string]any{"name": "World"})
 		require.NoError(t, err)
 		assert.Equal(t, "Hello World", result)
 	})
@@ -329,7 +329,7 @@ func TestRenderErrorPaths(t *testing.T) {
 
 func TestRenderStringCoverage(t *testing.T) {
 	t.Run("success", func(t *testing.T) {
-		result, err := RenderString("Hi {{ name }}", map[string]interface{}{"name": "Bob"})
+		result, err := RenderString("Hi {{ name }}", map[string]any{"name": "Bob"})
 		require.NoError(t, err)
 		assert.Equal(t, "Hi Bob", result)
 	})
@@ -340,16 +340,16 @@ func TestRenderStringCoverage(t *testing.T) {
 	})
 }
 
-func benchContext() map[string]interface{} {
-	items := make([]interface{}, 0, 20)
-	for i := 0; i < 20; i++ {
-		items = append(items, map[string]interface{}{
+func benchContext() map[string]any {
+	items := make([]any, 0, 20)
+	for i := range 20 {
+		items = append(items, map[string]any{
 			"name":   "item",
 			"value":  int64(i),
 			"active": i%2 == 0,
 		})
 	}
-	return map[string]interface{}{"items": items}
+	return map[string]any{"items": items}
 }
 
 func BenchmarkRenderString(b *testing.B) {
@@ -395,10 +395,10 @@ func FuzzRenderString(f *testing.F) {
 		f.Add(s)
 	}
 
-	ctx := map[string]interface{}{
+	ctx := map[string]any{
 		"name":  "world",
 		"cond":  true,
-		"items": []interface{}{"a", "b", "c"},
+		"items": []any{"a", "b", "c"},
 		"x":     int64(1),
 	}
 
@@ -413,14 +413,14 @@ func TestTemplateASTCache(t *testing.T) {
 	require.NoError(t, err)
 
 	// First render compiles and caches the AST.
-	r1, err := tmpl.Render(map[string]interface{}{"name": "a"})
+	r1, err := tmpl.Render(map[string]any{"name": "a"})
 	require.NoError(t, err)
 	assert.Equal(t, "Hello a", r1)
 	require.NotNil(t, tmpl.ast)
 	cached := tmpl.ast
 
 	// Second render reuses the cached AST (no recompile) and reflects new context.
-	r2, err := tmpl.Render(map[string]interface{}{"name": "b"})
+	r2, err := tmpl.Render(map[string]any{"name": "b"})
 	require.NoError(t, err)
 	assert.Equal(t, "Hello b", r2)
 	assert.Same(t, cached, tmpl.ast)
@@ -441,10 +441,10 @@ func FuzzRenderCustomDelimiters(f *testing.F) {
 		f.Add(s)
 	}
 
-	ctx := map[string]interface{}{
+	ctx := map[string]any{
 		"name":  "world",
 		"cond":  true,
-		"items": []interface{}{"a", "b"},
+		"items": []any{"a", "b"},
 		"x":     int64(1),
 	}
 

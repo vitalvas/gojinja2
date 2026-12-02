@@ -8,7 +8,7 @@ import (
 )
 
 type Evaluator struct {
-	context    map[string]interface{}
+	context    map[string]any
 	loader     TemplateLoader
 	filters    map[string]FilterFunc
 	tests      map[string]TestFunc
@@ -31,7 +31,7 @@ func NewEvaluator(loader TemplateLoader) *Evaluator {
 	}
 }
 
-func (e *Evaluator) SetContext(ctx map[string]interface{}) {
+func (e *Evaluator) SetContext(ctx map[string]any) {
 	e.context = ctx
 }
 
@@ -123,18 +123,18 @@ func (e *Evaluator) evalFor(buf *strings.Builder, node *ForNode) error {
 	}
 
 	if e.context == nil {
-		e.context = make(map[string]interface{})
+		e.context = make(map[string]any)
 	}
 
 	// Save old values for all variables so the loop variables can be restored.
-	oldValues := make([]interface{}, len(node.Variables))
+	oldValues := make([]any, len(node.Variables))
 	hadValue := make([]bool, len(node.Variables))
 	for i, varName := range node.Variables {
 		oldValues[i], hadValue[i] = e.context[varName]
 	}
 
 	// Helper function to unpack value into variables
-	unpackValue := func(value interface{}) error {
+	unpackValue := func(value any) error {
 		if len(node.Variables) == 1 {
 			// Single variable: assign directly
 			e.context[node.Variables[0]] = value
@@ -222,7 +222,7 @@ func (e *Evaluator) evalSet(node *SetNode) error {
 		return err
 	}
 	if e.context == nil {
-		e.context = make(map[string]interface{})
+		e.context = make(map[string]any)
 	}
 	e.context[node.Variable] = value
 	return nil
@@ -267,7 +267,7 @@ func (e *Evaluator) evalInclude(buf *strings.Builder, node *IncludeNode) error {
 	return nil
 }
 
-func (e *Evaluator) evalExpression(expr Expression) (interface{}, error) {
+func (e *Evaluator) evalExpression(expr Expression) (any, error) {
 	switch node := expr.(type) {
 	case *LiteralExpr:
 		return node.Value, nil
@@ -304,7 +304,7 @@ func (e *Evaluator) evalExpression(expr Expression) (interface{}, error) {
 	}
 }
 
-func (e *Evaluator) evalBinary(node *BinaryExpr) (interface{}, error) {
+func (e *Evaluator) evalBinary(node *BinaryExpr) (any, error) {
 	left, err := e.evalExpression(node.Left)
 	if err != nil {
 		return nil, err
@@ -349,7 +349,7 @@ func (e *Evaluator) evalBinary(node *BinaryExpr) (interface{}, error) {
 	}
 }
 
-func (e *Evaluator) evalUnary(node *UnaryExpr) (interface{}, error) {
+func (e *Evaluator) evalUnary(node *UnaryExpr) (any, error) {
 	operand, err := e.evalExpression(node.Operand)
 	if err != nil {
 		return nil, err
@@ -363,7 +363,7 @@ func (e *Evaluator) evalUnary(node *UnaryExpr) (interface{}, error) {
 	}
 }
 
-func (e *Evaluator) evalAttribute(node *AttributeExpr) (interface{}, error) {
+func (e *Evaluator) evalAttribute(node *AttributeExpr) (any, error) {
 	obj, err := e.evalExpression(node.Object)
 	if err != nil {
 		return nil, err
@@ -374,7 +374,7 @@ func (e *Evaluator) evalAttribute(node *AttributeExpr) (interface{}, error) {
 	}
 
 	// Fast path for the common map type: avoids reflection entirely.
-	if m, ok := obj.(map[string]interface{}); ok {
+	if m, ok := obj.(map[string]any); ok {
 		return m[node.Attribute], nil
 	}
 
@@ -393,7 +393,7 @@ func (e *Evaluator) evalAttribute(node *AttributeExpr) (interface{}, error) {
 	return nil, nil
 }
 
-func (e *Evaluator) evalIndex(node *IndexExpr) (interface{}, error) {
+func (e *Evaluator) evalIndex(node *IndexExpr) (any, error) {
 	obj, err := e.evalExpression(node.Object)
 	if err != nil {
 		return nil, err
@@ -410,11 +410,11 @@ func (e *Evaluator) evalIndex(node *IndexExpr) (interface{}, error) {
 
 	// Fast paths for the common concrete types: avoid reflection.
 	switch o := obj.(type) {
-	case map[string]interface{}:
+	case map[string]any:
 		if key, ok := index.(string); ok {
 			return o[key], nil
 		}
-	case []interface{}:
+	case []any:
 		idx, ok := toIndex(index)
 		if !ok {
 			return nil, fmt.Errorf("index must be integer")
@@ -447,7 +447,7 @@ func (e *Evaluator) evalIndex(node *IndexExpr) (interface{}, error) {
 }
 
 // toIndex converts a template index value (int or int64) to an int.
-func toIndex(index interface{}) (int, bool) {
+func toIndex(index any) (int, bool) {
 	switch i := index.(type) {
 	case int64:
 		return int(i), true
@@ -461,7 +461,7 @@ func toIndex(index interface{}) (int, bool) {
 // mapIndex looks up key in the reflected map v, returning nil if the key is
 // absent or its type is not assignable to the map's key type. Guarding the key
 // type avoids a panic from reflect.Value.MapIndex on a type mismatch.
-func mapIndex(v reflect.Value, key interface{}) interface{} {
+func mapIndex(v reflect.Value, key any) any {
 	k := reflect.ValueOf(key)
 	if !k.IsValid() || !k.Type().AssignableTo(v.Type().Key()) {
 		return nil
@@ -473,7 +473,7 @@ func mapIndex(v reflect.Value, key interface{}) interface{} {
 	return nil
 }
 
-func (e *Evaluator) evalFilter(node *FilterExpr) (interface{}, error) {
+func (e *Evaluator) evalFilter(node *FilterExpr) (any, error) {
 	value, err := e.evalExpression(node.Expression)
 	if err != nil {
 		return nil, err
@@ -494,13 +494,13 @@ func (e *Evaluator) evalFilter(node *FilterExpr) (interface{}, error) {
 
 // emptyArgs is shared by filter/test calls that have no arguments, avoiding a
 // per-call allocation of a zero-length slice on the hot path.
-var emptyArgs = []interface{}{}
+var emptyArgs = []any{}
 
-func (e *Evaluator) evalArgs(arguments []Expression) ([]interface{}, error) {
+func (e *Evaluator) evalArgs(arguments []Expression) ([]any, error) {
 	if len(arguments) == 0 {
 		return emptyArgs, nil
 	}
-	args := make([]interface{}, len(arguments))
+	args := make([]any, len(arguments))
 	for i, arg := range arguments {
 		argValue, err := e.evalExpression(arg)
 		if err != nil {
@@ -511,7 +511,7 @@ func (e *Evaluator) evalArgs(arguments []Expression) ([]interface{}, error) {
 	return args, nil
 }
 
-func (e *Evaluator) evalTest(node *TestExpr) (interface{}, error) {
+func (e *Evaluator) evalTest(node *TestExpr) (any, error) {
 	value, err := e.evalExpression(node.Expression)
 	if err != nil {
 		return nil, err
@@ -538,7 +538,7 @@ func (e *Evaluator) evalTest(node *TestExpr) (interface{}, error) {
 	return result, nil
 }
 
-func (e *Evaluator) evalCall(node *CallExpr) (interface{}, error) {
+func (e *Evaluator) evalCall(node *CallExpr) (any, error) {
 	callee, err := e.evalExpression(node.Callee)
 	if err != nil {
 		return nil, err
@@ -566,7 +566,7 @@ func (e *Evaluator) evalCall(node *CallExpr) (interface{}, error) {
 	return results[0].Interface(), nil
 }
 
-func (e *Evaluator) add(left, right interface{}) (interface{}, error) {
+func (e *Evaluator) add(left, right any) (any, error) {
 	switch l := left.(type) {
 	case int64:
 		if r, ok := right.(int64); ok {
@@ -594,7 +594,7 @@ func (e *Evaluator) add(left, right interface{}) (interface{}, error) {
 	return nil, fmt.Errorf("cannot add %T and %T", left, right)
 }
 
-func (e *Evaluator) subtract(left, right interface{}) (interface{}, error) {
+func (e *Evaluator) subtract(left, right any) (any, error) {
 	switch l := left.(type) {
 	case int64:
 		if r, ok := right.(int64); ok {
@@ -618,7 +618,7 @@ func (e *Evaluator) subtract(left, right interface{}) (interface{}, error) {
 	return nil, fmt.Errorf("cannot subtract %T and %T", left, right)
 }
 
-func (e *Evaluator) multiply(left, right interface{}) (interface{}, error) {
+func (e *Evaluator) multiply(left, right any) (any, error) {
 	switch l := left.(type) {
 	case int64:
 		if r, ok := right.(int64); ok {
@@ -642,7 +642,7 @@ func (e *Evaluator) multiply(left, right interface{}) (interface{}, error) {
 	return nil, fmt.Errorf("cannot multiply %T and %T", left, right)
 }
 
-func (e *Evaluator) divide(left, right interface{}) (interface{}, error) {
+func (e *Evaluator) divide(left, right any) (any, error) {
 	switch l := left.(type) {
 	case int64:
 		if r, ok := right.(int64); ok {
@@ -681,7 +681,7 @@ func (e *Evaluator) divide(left, right interface{}) (interface{}, error) {
 	return nil, fmt.Errorf("cannot divide %T and %T", left, right)
 }
 
-func (e *Evaluator) modulo(left, right interface{}) (interface{}, error) {
+func (e *Evaluator) modulo(left, right any) (any, error) {
 	switch l := left.(type) {
 	case int64:
 		if r, ok := right.(int64); ok {
@@ -713,11 +713,11 @@ func (e *Evaluator) modulo(left, right interface{}) (interface{}, error) {
 	return nil, fmt.Errorf("cannot modulo %T and %T", left, right)
 }
 
-func (e *Evaluator) equal(left, right interface{}) bool {
+func (e *Evaluator) equal(left, right any) bool {
 	return reflect.DeepEqual(left, right)
 }
 
-func (e *Evaluator) less(left, right interface{}) bool {
+func (e *Evaluator) less(left, right any) bool {
 	switch l := left.(type) {
 	case int64:
 		if r, ok := right.(int64); ok {
@@ -745,7 +745,7 @@ func (e *Evaluator) less(left, right interface{}) bool {
 	return false
 }
 
-func (e *Evaluator) contains(container, item interface{}) bool {
+func (e *Evaluator) contains(container, item any) bool {
 	v := reflect.ValueOf(container)
 	switch v.Kind() {
 	case reflect.Slice, reflect.Array:
@@ -768,7 +768,7 @@ func (e *Evaluator) contains(container, item interface{}) bool {
 	return false
 }
 
-func (e *Evaluator) isTruthy(value interface{}) bool {
+func (e *Evaluator) isTruthy(value any) bool {
 	if value == nil {
 		return false
 	}
@@ -794,7 +794,7 @@ func (e *Evaluator) isTruthy(value interface{}) bool {
 	}
 }
 
-func (e *Evaluator) stringify(value interface{}) string {
+func (e *Evaluator) stringify(value any) string {
 	if value == nil {
 		return ""
 	}

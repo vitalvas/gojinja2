@@ -3,7 +3,7 @@ package main
 import (
 	"fmt"
 
-	"github.com/vitalvas/gojinja2"
+	"go.vitalvas.com/gojinja2"
 )
 
 func main() {
@@ -19,7 +19,7 @@ func main() {
 func simpleExample() {
 	fmt.Println("=== Simple Example ===")
 	template := "Hello {{ name }}!"
-	result, _ := gojinja2.RenderString(template, map[string]interface{}{
+	result, _ := gojinja2.RenderString(template, map[string]any{
 		"name": "World",
 	})
 	fmt.Println(result)
@@ -29,7 +29,7 @@ func simpleExample() {
 func filterExample() {
 	fmt.Println("=== Filter Example ===")
 	template := "{{ message | upper }}"
-	result, _ := gojinja2.RenderString(template, map[string]interface{}{
+	result, _ := gojinja2.RenderString(template, map[string]any{
 		"message": "hello world",
 	})
 	fmt.Println(result)
@@ -41,8 +41,8 @@ func loopExample() {
 	template := `{% for item in items %}
 - {{ item }}
 {% endfor %}`
-	result, _ := gojinja2.RenderString(template, map[string]interface{}{
-		"items": []interface{}{"apple", "banana", "orange"},
+	result, _ := gojinja2.RenderString(template, map[string]any{
+		"items": []any{"apple", "banana", "orange"},
 	})
 	fmt.Println(result)
 }
@@ -54,7 +54,7 @@ Grade: A
 {% else %}
 Grade: B or lower
 {% endif %}`
-	result, _ := gojinja2.RenderString(template, map[string]interface{}{
+	result, _ := gojinja2.RenderString(template, map[string]any{
 		"score": int64(95),
 	})
 	fmt.Println(result)
@@ -73,7 +73,7 @@ Grade: D
 {% else %}
 Grade: F
 {% endif %}`
-	result, _ := gojinja2.RenderString(template, map[string]interface{}{
+	result, _ := gojinja2.RenderString(template, map[string]any{
 		"score": int64(85),
 	})
 	fmt.Println(result)
@@ -86,8 +86,8 @@ func whitespaceControlExample() {
   <li>{{ item }}</li>
 {%- endfor %}
 </ul>`
-	result, _ := gojinja2.RenderString(template, map[string]interface{}{
-		"items": []interface{}{"apple", "banana", "orange"},
+	result, _ := gojinja2.RenderString(template, map[string]any{
+		"items": []any{"apple", "banana", "orange"},
 	})
 	fmt.Println(result)
 }
@@ -106,8 +106,8 @@ func customDelimitersExample() {
 Total: [[ items | length ]]`
 
 	tmpl, _ := env.FromString(template)
-	result, _ := tmpl.Render(map[string]interface{}{
-		"items": []interface{}{"apple", "banana", "orange"},
+	result, _ := tmpl.Render(map[string]any{
+		"items": []any{"apple", "banana", "orange"},
 	})
 	fmt.Println(result)
 }

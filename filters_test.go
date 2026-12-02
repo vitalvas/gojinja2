@@ -11,257 +11,257 @@ func TestFilters(t *testing.T) {
 	tests := []struct {
 		name     string
 		template string
-		context  map[string]interface{}
+		context  map[string]any
 		expected string
 	}{
 		{
 			name:     "upper filter",
 			template: "{{ name | upper }}",
-			context:  map[string]interface{}{"name": "alice"},
+			context:  map[string]any{"name": "alice"},
 			expected: "ALICE",
 		},
 		{
 			name:     "lower filter",
 			template: "{{ name | lower }}",
-			context:  map[string]interface{}{"name": "ALICE"},
+			context:  map[string]any{"name": "ALICE"},
 			expected: "alice",
 		},
 		{
 			name:     "capitalize filter",
 			template: "{{ name | capitalize }}",
-			context:  map[string]interface{}{"name": "alice"},
+			context:  map[string]any{"name": "alice"},
 			expected: "Alice",
 		},
 		{
 			name:     "length filter",
 			template: "{{ items | length }}",
-			context:  map[string]interface{}{"items": []interface{}{1, 2, 3}},
+			context:  map[string]any{"items": []any{1, 2, 3}},
 			expected: "3",
 		},
 		{
 			name:     "default filter with value",
 			template: "{{ name | default('guest') }}",
-			context:  map[string]interface{}{"name": "alice"},
+			context:  map[string]any{"name": "alice"},
 			expected: "alice",
 		},
 		{
 			name:     "default filter without value",
 			template: "{{ name | default('guest') }}",
-			context:  map[string]interface{}{},
+			context:  map[string]any{},
 			expected: "guest",
 		},
 		{
 			name:     "join filter",
 			template: "{{ items | join(', ') }}",
-			context:  map[string]interface{}{"items": []interface{}{"a", "b", "c"}},
+			context:  map[string]any{"items": []any{"a", "b", "c"}},
 			expected: "a, b, c",
 		},
 		{
 			name:     "first filter",
 			template: "{{ items | first }}",
-			context:  map[string]interface{}{"items": []interface{}{1, 2, 3}},
+			context:  map[string]any{"items": []any{1, 2, 3}},
 			expected: "1",
 		},
 		{
 			name:     "last filter",
 			template: "{{ items | last }}",
-			context:  map[string]interface{}{"items": []interface{}{1, 2, 3}},
+			context:  map[string]any{"items": []any{1, 2, 3}},
 			expected: "3",
 		},
 		{
 			name:     "replace filter",
 			template: "{{ text | replace('foo', 'bar') }}",
-			context:  map[string]interface{}{"text": "foo is foo"},
+			context:  map[string]any{"text": "foo is foo"},
 			expected: "bar is bar",
 		},
 		{
 			name:     "title filter",
 			template: "{{ text | title }}",
-			context:  map[string]interface{}{"text": "hello world"},
+			context:  map[string]any{"text": "hello world"},
 			expected: "Hello World",
 		},
 		{
 			name:     "trim filter",
 			template: "{{ text | trim }}",
-			context:  map[string]interface{}{"text": "  hello  "},
+			context:  map[string]any{"text": "  hello  "},
 			expected: "hello",
 		},
 		{
 			name:     "reverse filter",
 			template: "{{ items | reverse | join(',') }}",
-			context:  map[string]interface{}{"items": []interface{}{"a", "b", "c"}},
+			context:  map[string]any{"items": []any{"a", "b", "c"}},
 			expected: "c,b,a",
 		},
 		{
 			name:     "abs filter",
 			template: "{{ num | abs }}",
-			context:  map[string]interface{}{"num": int64(-5)},
+			context:  map[string]any{"num": int64(-5)},
 			expected: "5",
 		},
 		{
 			name:     "escape filter",
 			template: "{{ text | escape }}",
-			context:  map[string]interface{}{"text": "<script>alert('xss')</script>"},
+			context:  map[string]any{"text": "<script>alert('xss')</script>"},
 			expected: "&lt;script&gt;alert(&#39;xss&#39;)&lt;/script&gt;",
 		},
 		{
 			name:     "forceescape filter",
 			template: "{{ text | forceescape }}",
-			context:  map[string]interface{}{"text": "<div>Test</div>"},
+			context:  map[string]any{"text": "<div>Test</div>"},
 			expected: "&lt;div&gt;Test&lt;/div&gt;",
 		},
 		{
 			name:     "safe filter",
 			template: "{{ text | safe }}",
-			context:  map[string]interface{}{"text": "<b>bold</b>"},
+			context:  map[string]any{"text": "<b>bold</b>"},
 			expected: "<b>bold</b>",
 		},
 		{
 			name:     "int filter",
 			template: "{{ num | int }}",
-			context:  map[string]interface{}{"num": "42"},
+			context:  map[string]any{"num": "42"},
 			expected: "42",
 		},
 		{
 			name:     "float filter",
 			template: "{{ num | float }}",
-			context:  map[string]interface{}{"num": "3.14"},
+			context:  map[string]any{"num": "3.14"},
 			expected: "3.14",
 		},
 		{
 			name:     "string filter",
 			template: "{{ num | string }}",
-			context:  map[string]interface{}{"num": int64(42)},
+			context:  map[string]any{"num": int64(42)},
 			expected: "42",
 		},
 		{
 			name:     "list filter",
 			template: "{{ items | list | length }}",
-			context:  map[string]interface{}{"items": []interface{}{1, 2, 3}},
+			context:  map[string]any{"items": []any{1, 2, 3}},
 			expected: "3",
 		},
 		{
 			name:     "abs with float",
 			template: "{{ num | abs }}",
-			context:  map[string]interface{}{"num": -3.5},
+			context:  map[string]any{"num": -3.5},
 			expected: "3.5",
 		},
 		{
 			name:     "abs with int",
 			template: "{{ num | abs }}",
-			context:  map[string]interface{}{"num": -10},
+			context:  map[string]any{"num": -10},
 			expected: "10",
 		},
 		{
 			name:     "int filter with int64",
 			template: "{{ num | int }}",
-			context:  map[string]interface{}{"num": int64(42)},
+			context:  map[string]any{"num": int64(42)},
 			expected: "42",
 		},
 		{
 			name:     "int filter with float",
 			template: "{{ num | int }}",
-			context:  map[string]interface{}{"num": 3.14},
+			context:  map[string]any{"num": 3.14},
 			expected: "3",
 		},
 		{
 			name:     "float filter with int64",
 			template: "{{ num | float }}",
-			context:  map[string]interface{}{"num": int64(42)},
+			context:  map[string]any{"num": int64(42)},
 			expected: "42",
 		},
 		{
 			name:     "float filter with int",
 			template: "{{ num | float }}",
-			context:  map[string]interface{}{"num": 42},
+			context:  map[string]any{"num": 42},
 			expected: "42",
 		},
 		{
 			name:     "list filter with string",
 			template: "{{ val | list | length }}",
-			context:  map[string]interface{}{"val": "hello"},
+			context:  map[string]any{"val": "hello"},
 			expected: "5",
 		},
 		{
 			name:     "first filter with empty list",
 			template: "{{ items | first }}",
-			context:  map[string]interface{}{"items": []interface{}{}},
+			context:  map[string]any{"items": []any{}},
 			expected: "",
 		},
 		{
 			name:     "last filter with empty list",
 			template: "{{ items | last }}",
-			context:  map[string]interface{}{"items": []interface{}{}},
+			context:  map[string]any{"items": []any{}},
 			expected: "",
 		},
 		{
 			name:     "length filter with string",
 			template: "{{ text | length }}",
-			context:  map[string]interface{}{"text": "hello"},
+			context:  map[string]any{"text": "hello"},
 			expected: "5",
 		},
 		{
 			name:     "length filter with map",
 			template: "{{ data | length }}",
-			context:  map[string]interface{}{"data": map[string]interface{}{"a": 1, "b": 2}},
+			context:  map[string]any{"data": map[string]any{"a": 1, "b": 2}},
 			expected: "2",
 		},
 		{
 			name:     "capitalize empty string",
 			template: "{{ text | capitalize }}",
-			context:  map[string]interface{}{"text": ""},
+			context:  map[string]any{"text": ""},
 			expected: "",
 		},
 		{
 			name:     "abs with positive int64",
 			template: "{{ num | abs }}",
-			context:  map[string]interface{}{"num": int64(5)},
+			context:  map[string]any{"num": int64(5)},
 			expected: "5",
 		},
 		{
 			name:     "select filter with odd test",
 			template: "{{ numbers | select('odd') | list | length }}",
-			context:  map[string]interface{}{"numbers": []interface{}{int64(1), int64(2), int64(3), int64(4), int64(5)}},
+			context:  map[string]any{"numbers": []any{int64(1), int64(2), int64(3), int64(4), int64(5)}},
 			expected: "3",
 		},
 		{
 			name:     "select filter with even test",
 			template: "{{ numbers | select('even') | join(',') }}",
-			context:  map[string]interface{}{"numbers": []interface{}{int64(1), int64(2), int64(3), int64(4), int64(5)}},
+			context:  map[string]any{"numbers": []any{int64(1), int64(2), int64(3), int64(4), int64(5)}},
 			expected: "2,4",
 		},
 		{
 			name:     "reject filter with odd test",
 			template: "{{ numbers | reject('odd') | join(',') }}",
-			context:  map[string]interface{}{"numbers": []interface{}{int64(1), int64(2), int64(3), int64(4), int64(5)}},
+			context:  map[string]any{"numbers": []any{int64(1), int64(2), int64(3), int64(4), int64(5)}},
 			expected: "2,4",
 		},
 		{
 			name:     "reject filter with even test",
 			template: "{{ numbers | reject('even') | join(',') }}",
-			context:  map[string]interface{}{"numbers": []interface{}{int64(1), int64(2), int64(3), int64(4), int64(5)}},
+			context:  map[string]any{"numbers": []any{int64(1), int64(2), int64(3), int64(4), int64(5)}},
 			expected: "1,3,5",
 		},
 		{
 			name:     "select filter with string test",
 			template: "{{ items | select('string') | join(',') }}",
-			context:  map[string]interface{}{"items": []interface{}{"hello", int64(42), "world", int64(99)}},
+			context:  map[string]any{"items": []any{"hello", int64(42), "world", int64(99)}},
 			expected: "hello,world",
 		},
 		{
 			name:     "select filter with number test",
 			template: "{{ items | select('number') | join(',') }}",
-			context:  map[string]interface{}{"items": []interface{}{"hello", int64(42), "world", int64(99)}},
+			context:  map[string]any{"items": []any{"hello", int64(42), "world", int64(99)}},
 			expected: "42,99",
 		},
 		{
 			name:     "selectattr filter with defined test",
 			template: "{{ users | selectattr('age', 'defined') | length }}",
-			context: map[string]interface{}{
-				"users": []interface{}{
-					map[string]interface{}{"name": "Alice", "age": int64(30)},
-					map[string]interface{}{"name": "Bob"},
-					map[string]interface{}{"name": "Charlie", "age": int64(25)},
+			context: map[string]any{
+				"users": []any{
+					map[string]any{"name": "Alice", "age": int64(30)},
+					map[string]any{"name": "Bob"},
+					map[string]any{"name": "Charlie", "age": int64(25)},
 				},
 			},
 			expected: "2",
@@ -269,11 +269,11 @@ func TestFilters(t *testing.T) {
 		{
 			name:     "selectattr filter with even test",
 			template: "{% for user in users | selectattr('age', 'even') %}{{ user.name }} {% endfor %}",
-			context: map[string]interface{}{
-				"users": []interface{}{
-					map[string]interface{}{"name": "Alice", "age": int64(30)},
-					map[string]interface{}{"name": "Bob", "age": int64(25)},
-					map[string]interface{}{"name": "Charlie", "age": int64(26)},
+			context: map[string]any{
+				"users": []any{
+					map[string]any{"name": "Alice", "age": int64(30)},
+					map[string]any{"name": "Bob", "age": int64(25)},
+					map[string]any{"name": "Charlie", "age": int64(26)},
 				},
 			},
 			expected: "Alice Charlie ",
@@ -281,11 +281,11 @@ func TestFilters(t *testing.T) {
 		{
 			name:     "selectattr filter without test",
 			template: "{% for user in users | selectattr('active') %}{{ user.name }} {% endfor %}",
-			context: map[string]interface{}{
-				"users": []interface{}{
-					map[string]interface{}{"name": "Alice", "active": true},
-					map[string]interface{}{"name": "Bob", "active": false},
-					map[string]interface{}{"name": "Charlie", "active": true},
+			context: map[string]any{
+				"users": []any{
+					map[string]any{"name": "Alice", "active": true},
+					map[string]any{"name": "Bob", "active": false},
+					map[string]any{"name": "Charlie", "active": true},
 				},
 			},
 			expected: "Alice Charlie ",
@@ -293,11 +293,11 @@ func TestFilters(t *testing.T) {
 		{
 			name:     "rejectattr filter with undefined test",
 			template: "{{ users | rejectattr('age', 'undefined') | length }}",
-			context: map[string]interface{}{
-				"users": []interface{}{
-					map[string]interface{}{"name": "Alice", "age": int64(30)},
-					map[string]interface{}{"name": "Bob"},
-					map[string]interface{}{"name": "Charlie", "age": int64(25)},
+			context: map[string]any{
+				"users": []any{
+					map[string]any{"name": "Alice", "age": int64(30)},
+					map[string]any{"name": "Bob"},
+					map[string]any{"name": "Charlie", "age": int64(25)},
 				},
 			},
 			expected: "2",
@@ -305,11 +305,11 @@ func TestFilters(t *testing.T) {
 		{
 			name:     "rejectattr filter with odd test",
 			template: "{% for user in users | rejectattr('age', 'odd') %}{{ user.name }} {% endfor %}",
-			context: map[string]interface{}{
-				"users": []interface{}{
-					map[string]interface{}{"name": "Alice", "age": int64(30)},
-					map[string]interface{}{"name": "Bob", "age": int64(25)},
-					map[string]interface{}{"name": "Charlie", "age": int64(26)},
+			context: map[string]any{
+				"users": []any{
+					map[string]any{"name": "Alice", "age": int64(30)},
+					map[string]any{"name": "Bob", "age": int64(25)},
+					map[string]any{"name": "Charlie", "age": int64(26)},
 				},
 			},
 			expected: "Alice Charlie ",
@@ -317,11 +317,11 @@ func TestFilters(t *testing.T) {
 		{
 			name:     "rejectattr filter without test",
 			template: "{% for user in users | rejectattr('active') %}{{ user.name }} {% endfor %}",
-			context: map[string]interface{}{
-				"users": []interface{}{
-					map[string]interface{}{"name": "Alice", "active": true},
-					map[string]interface{}{"name": "Bob", "active": false},
-					map[string]interface{}{"name": "Charlie"},
+			context: map[string]any{
+				"users": []any{
+					map[string]any{"name": "Alice", "active": true},
+					map[string]any{"name": "Bob", "active": false},
+					map[string]any{"name": "Charlie"},
 				},
 			},
 			expected: "Bob Charlie ",
@@ -329,17 +329,17 @@ func TestFilters(t *testing.T) {
 		{
 			name:     "select filter with divisibleby test",
 			template: "{{ numbers | select('divisibleby', 3) | join(',') }}",
-			context:  map[string]interface{}{"numbers": []interface{}{int64(1), int64(3), int64(6), int64(9), int64(10)}},
+			context:  map[string]any{"numbers": []any{int64(1), int64(3), int64(6), int64(9), int64(10)}},
 			expected: "3,6,9",
 		},
 		{
 			name:     "map filter with attribute",
 			template: "{{ users | map('attribute', 'name') | join(', ') }}",
-			context: map[string]interface{}{
-				"users": []interface{}{
-					map[string]interface{}{"name": "Alice", "age": int64(30)},
-					map[string]interface{}{"name": "Bob", "age": int64(25)},
-					map[string]interface{}{"name": "Charlie", "age": int64(26)},
+			context: map[string]any{
+				"users": []any{
+					map[string]any{"name": "Alice", "age": int64(30)},
+					map[string]any{"name": "Bob", "age": int64(25)},
+					map[string]any{"name": "Charlie", "age": int64(26)},
 				},
 			},
 			expected: "Alice, Bob, Charlie",
@@ -347,11 +347,11 @@ func TestFilters(t *testing.T) {
 		{
 			name:     "map filter with attribute and default",
 			template: "{{ users | map('attribute', 'email', 'default', 'N/A') | join(', ') }}",
-			context: map[string]interface{}{
-				"users": []interface{}{
-					map[string]interface{}{"name": "Alice", "email": "alice@example.com"},
-					map[string]interface{}{"name": "Bob"},
-					map[string]interface{}{"name": "Charlie", "email": "charlie@example.com"},
+			context: map[string]any{
+				"users": []any{
+					map[string]any{"name": "Alice", "email": "alice@example.com"},
+					map[string]any{"name": "Bob"},
+					map[string]any{"name": "Charlie", "email": "charlie@example.com"},
 				},
 			},
 			expected: "alice@example.com, N/A, charlie@example.com",
@@ -359,23 +359,23 @@ func TestFilters(t *testing.T) {
 		{
 			name:     "map filter with filter name",
 			template: "{{ names | map('upper') | join(', ') }}",
-			context:  map[string]interface{}{"names": []interface{}{"alice", "bob", "charlie"}},
+			context:  map[string]any{"names": []any{"alice", "bob", "charlie"}},
 			expected: "ALICE, BOB, CHARLIE",
 		},
 		{
 			name:     "map filter with filter and args",
 			template: "{{ numbers | map('abs') | join(',') }}",
-			context:  map[string]interface{}{"numbers": []interface{}{int64(-5), int64(3), int64(-2), int64(7)}},
+			context:  map[string]any{"numbers": []any{int64(-5), int64(3), int64(-2), int64(7)}},
 			expected: "5,3,2,7",
 		},
 		{
 			name:     "map filter chained with other filters",
 			template: "{{ users | map('attribute', 'age') | select('even') | join(',') }}",
-			context: map[string]interface{}{
-				"users": []interface{}{
-					map[string]interface{}{"name": "Alice", "age": int64(30)},
-					map[string]interface{}{"name": "Bob", "age": int64(25)},
-					map[string]interface{}{"name": "Charlie", "age": int64(26)},
+			context: map[string]any{
+				"users": []any{
+					map[string]any{"name": "Alice", "age": int64(30)},
+					map[string]any{"name": "Bob", "age": int64(25)},
+					map[string]any{"name": "Charlie", "age": int64(26)},
 				},
 			},
 			expected: "30,26",
@@ -383,221 +383,221 @@ func TestFilters(t *testing.T) {
 		{
 			name:     "map filter with wordcount",
 			template: "{{ phrases | map('wordcount') | join(',') }}",
-			context:  map[string]interface{}{"phrases": []interface{}{"hello world", "one two three"}},
+			context:  map[string]any{"phrases": []any{"hello world", "one two three"}},
 			expected: "2,3",
 		},
 		{
 			name:     "map filter with center",
 			template: "{{ words | map('center', 5) | join('|') }}",
-			context:  map[string]interface{}{"words": []interface{}{"a", "bb"}},
+			context:  map[string]any{"words": []any{"a", "bb"}},
 			expected: "  a  | bb  ",
 		},
 		{
 			name:     "format filter",
 			template: "{{ '%s, %s!' | format('Hello', 'World') }}",
-			context:  map[string]interface{}{},
+			context:  map[string]any{},
 			expected: "Hello, World!",
 		},
 		{
 			name:     "format filter with numbers",
 			template: "{{ 'Number: %d, Float: %.2f' | format(42, 3.14159) }}",
-			context:  map[string]interface{}{},
+			context:  map[string]any{},
 			expected: "Number: 42, Float: 3.14",
 		},
 		{
 			name:     "center filter default width",
 			template: "{{ 'test' | center | length }}",
-			context:  map[string]interface{}{},
+			context:  map[string]any{},
 			expected: "80",
 		},
 		{
 			name:     "center filter with width",
 			template: "{{ 'hi' | center(10) }}",
-			context:  map[string]interface{}{},
+			context:  map[string]any{},
 			expected: "    hi    ",
 		},
 		{
 			name:     "center filter odd padding",
 			template: "{{ 'odd' | center(10) }}",
-			context:  map[string]interface{}{},
+			context:  map[string]any{},
 			expected: "   odd    ",
 		},
 		{
 			name:     "center filter already wide",
 			template: "{{ 'verylongtext' | center(5) }}",
-			context:  map[string]interface{}{},
+			context:  map[string]any{},
 			expected: "verylongtext",
 		},
 		{
 			name:     "indent filter default",
 			template: "{{ text | indent }}",
-			context:  map[string]interface{}{"text": "Line1\nLine2\nLine3"},
+			context:  map[string]any{"text": "Line1\nLine2\nLine3"},
 			expected: "Line1\n    Line2\n    Line3",
 		},
 		{
 			name:     "indent filter with width",
 			template: "{{ text | indent(2) }}",
-			context:  map[string]interface{}{"text": "Line1\nLine2"},
+			context:  map[string]any{"text": "Line1\nLine2"},
 			expected: "Line1\n  Line2",
 		},
 		{
 			name:     "indent filter with first",
 			template: "{{ text | indent(2, true) }}",
-			context:  map[string]interface{}{"text": "Line1\nLine2"},
+			context:  map[string]any{"text": "Line1\nLine2"},
 			expected: "  Line1\n  Line2",
 		},
 		{
 			name:     "indent filter with blank lines",
 			template: "{{ text | indent(2, false, true) }}",
-			context:  map[string]interface{}{"text": "Line1\n\nLine3"},
+			context:  map[string]any{"text": "Line1\n\nLine3"},
 			expected: "Line1\n  \n  Line3",
 		},
 		{
 			name:     "wordcount filter",
 			template: "{{ text | wordcount }}",
-			context:  map[string]interface{}{"text": "This is a test"},
+			context:  map[string]any{"text": "This is a test"},
 			expected: "4",
 		},
 		{
 			name:     "wordcount filter with multiple spaces",
 			template: "{{ text | wordcount }}",
-			context:  map[string]interface{}{"text": "Hello    World   Test"},
+			context:  map[string]any{"text": "Hello    World   Test"},
 			expected: "3",
 		},
 		{
 			name:     "wordcount filter empty",
 			template: "{{ text | wordcount }}",
-			context:  map[string]interface{}{"text": ""},
+			context:  map[string]any{"text": ""},
 			expected: "0",
 		},
 		{
 			name:     "striptags filter basic",
 			template: "{{ text | striptags }}",
-			context:  map[string]interface{}{"text": "Hello <b>world</b>"},
+			context:  map[string]any{"text": "Hello <b>world</b>"},
 			expected: "Hello world",
 		},
 		{
 			name:     "striptags filter multiple tags",
 			template: "{{ text | striptags }}",
-			context:  map[string]interface{}{"text": "<p>Hello <strong>bold</strong> and <em>italic</em></p>"},
+			context:  map[string]any{"text": "<p>Hello <strong>bold</strong> and <em>italic</em></p>"},
 			expected: "Hello bold and italic",
 		},
 		{
 			name:     "striptags filter with whitespace",
 			template: "{{ text | striptags }}",
-			context:  map[string]interface{}{"text": "Hello   <br>   world   <hr>   test"},
+			context:  map[string]any{"text": "Hello   <br>   world   <hr>   test"},
 			expected: "Hello world test",
 		},
 		{
 			name:     "striptags filter no tags",
 			template: "{{ text | striptags }}",
-			context:  map[string]interface{}{"text": "Just plain text"},
+			context:  map[string]any{"text": "Just plain text"},
 			expected: "Just plain text",
 		},
 		{
 			name:     "truncate filter default",
 			template: "{{ text | truncate(9) }}",
-			context:  map[string]interface{}{"text": "foo bar baz qux"},
+			context:  map[string]any{"text": "foo bar baz qux"},
 			expected: "foo...",
 		},
 		{
 			name:     "truncate filter killwords",
 			template: "{{ text | truncate(9, true) }}",
-			context:  map[string]interface{}{"text": "foo bar baz qux quux"},
+			context:  map[string]any{"text": "foo bar baz qux quux"},
 			expected: "foo ba...",
 		},
 		{
 			name:     "truncate filter custom end",
 			template: "{{ text | truncate(10, false, '…') }}",
-			context:  map[string]interface{}{"text": "Hello world test"},
+			context:  map[string]any{"text": "Hello world test"},
 			expected: "Hello…",
 		},
 		{
 			name:     "truncate filter within leeway",
 			template: "{{ text | truncate(10, false, '...', 5) }}",
-			context:  map[string]interface{}{"text": "Hello world"},
+			context:  map[string]any{"text": "Hello world"},
 			expected: "Hello world",
 		},
 		{
 			name:     "truncate filter no truncation needed",
 			template: "{{ text | truncate(20) }}",
-			context:  map[string]interface{}{"text": "Short"},
+			context:  map[string]any{"text": "Short"},
 			expected: "Short",
 		},
 		{
 			name:     "wordwrap filter default",
 			template: "{{ text | wordwrap(10) }}",
-			context:  map[string]interface{}{"text": "Hello world this is a test"},
+			context:  map[string]any{"text": "Hello world this is a test"},
 			expected: "Hello\nworld this\nis a test",
 		},
 		{
 			name:     "wordwrap filter custom width",
 			template: "{{ text | wordwrap(15) }}",
-			context:  map[string]interface{}{"text": "The quick brown fox jumps"},
+			context:  map[string]any{"text": "The quick brown fox jumps"},
 			expected: "The quick brown\nfox jumps",
 		},
 		{
 			name:     "wordwrap filter long word break",
 			template: "{{ text | wordwrap(5, true) }}",
-			context:  map[string]interface{}{"text": "verylongword"},
+			context:  map[string]any{"text": "verylongword"},
 			expected: "veryl\nongwo\nrd",
 		},
 		{
 			name:     "wordwrap filter long word no break",
 			template: "{{ text | wordwrap(5, false) }}",
-			context:  map[string]interface{}{"text": "short verylongword end"},
+			context:  map[string]any{"text": "short verylongword end"},
 			expected: "short\nverylongword\nend",
 		},
 		{
 			name:     "wordwrap filter custom wrapstring",
 			template: "{{ text | wordwrap(10, true, '<br>') }}",
-			context:  map[string]interface{}{"text": "Hello world test"},
+			context:  map[string]any{"text": "Hello world test"},
 			expected: "Hello<br>world test",
 		},
 		{
 			name:     "wordwrap filter preserve paragraphs",
 			template: "{{ text | wordwrap(10) }}",
-			context:  map[string]interface{}{"text": "First para\n\nSecond para here"},
+			context:  map[string]any{"text": "First para\n\nSecond para here"},
 			expected: "First para\n\nSecond\npara here",
 		},
 		{
 			name:     "sort filter basic",
 			template: "{{ items | sort | join(',') }}",
-			context:  map[string]interface{}{"items": []interface{}{int64(3), int64(1), int64(2)}},
+			context:  map[string]any{"items": []any{int64(3), int64(1), int64(2)}},
 			expected: "1,2,3",
 		},
 		{
 			name:     "sort filter strings",
 			template: "{{ items | sort | join(',') }}",
-			context:  map[string]interface{}{"items": []interface{}{"banana", "apple", "cherry"}},
+			context:  map[string]any{"items": []any{"banana", "apple", "cherry"}},
 			expected: "apple,banana,cherry",
 		},
 		{
 			name:     "sort filter reverse",
 			template: "{{ items | sort(true) | join(',') }}",
-			context:  map[string]interface{}{"items": []interface{}{int64(1), int64(2), int64(3)}},
+			context:  map[string]any{"items": []any{int64(1), int64(2), int64(3)}},
 			expected: "3,2,1",
 		},
 		{
 			name:     "sort filter case insensitive",
 			template: "{{ items | sort | join(',') }}",
-			context:  map[string]interface{}{"items": []interface{}{"Banana", "apple", "Cherry"}},
+			context:  map[string]any{"items": []any{"Banana", "apple", "Cherry"}},
 			expected: "apple,Banana,Cherry",
 		},
 		{
 			name:     "sort filter case sensitive",
 			template: "{{ items | sort(false, true) | join(',') }}",
-			context:  map[string]interface{}{"items": []interface{}{"Banana", "apple", "Cherry"}},
+			context:  map[string]any{"items": []any{"Banana", "apple", "Cherry"}},
 			expected: "Banana,Cherry,apple",
 		},
 		{
 			name:     "sort filter by attribute",
 			template: "{% for user in users | sort(false, false, 'age') %}{{ user.name }} {% endfor %}",
-			context: map[string]interface{}{
-				"users": []interface{}{
-					map[string]interface{}{"name": "Alice", "age": int64(30)},
-					map[string]interface{}{"name": "Bob", "age": int64(25)},
-					map[string]interface{}{"name": "Charlie", "age": int64(35)},
+			context: map[string]any{
+				"users": []any{
+					map[string]any{"name": "Alice", "age": int64(30)},
+					map[string]any{"name": "Bob", "age": int64(25)},
+					map[string]any{"name": "Charlie", "age": int64(35)},
 				},
 			},
 			expected: "Bob Alice Charlie ",
@@ -605,83 +605,83 @@ func TestFilters(t *testing.T) {
 		{
 			name:     "unique filter basic",
 			template: "{{ items | unique | join(',') }}",
-			context:  map[string]interface{}{"items": []interface{}{int64(1), int64(2), int64(2), int64(3), int64(1)}},
+			context:  map[string]any{"items": []any{int64(1), int64(2), int64(2), int64(3), int64(1)}},
 			expected: "1,2,3",
 		},
 		{
 			name:     "unique filter strings",
 			template: "{{ items | unique | join(',') }}",
-			context:  map[string]interface{}{"items": []interface{}{"apple", "banana", "apple", "cherry", "banana"}},
+			context:  map[string]any{"items": []any{"apple", "banana", "apple", "cherry", "banana"}},
 			expected: "apple,banana,cherry",
 		},
 		{
 			name:     "unique filter case insensitive",
 			template: "{{ items | unique | join(',') }}",
-			context:  map[string]interface{}{"items": []interface{}{"Apple", "apple", "APPLE"}},
+			context:  map[string]any{"items": []any{"Apple", "apple", "APPLE"}},
 			expected: "Apple",
 		},
 		{
 			name:     "unique filter case sensitive",
 			template: "{{ items | unique(true) | join(',') }}",
-			context:  map[string]interface{}{"items": []interface{}{"Apple", "apple", "APPLE"}},
+			context:  map[string]any{"items": []any{"Apple", "apple", "APPLE"}},
 			expected: "Apple,apple,APPLE",
 		},
 		{
 			name:     "slice filter basic",
 			template: "{% for group in items | slice(3) %}{{ group | join(',') }} {% endfor %}",
-			context:  map[string]interface{}{"items": []interface{}{int64(1), int64(2), int64(3), int64(4), int64(5), int64(6)}},
+			context:  map[string]any{"items": []any{int64(1), int64(2), int64(3), int64(4), int64(5), int64(6)}},
 			expected: "1,2 3,4 5,6 ",
 		},
 		{
 			name:     "slice filter uneven",
 			template: "{% for group in items | slice(3) %}{{ group | join(',') }} {% endfor %}",
-			context:  map[string]interface{}{"items": []interface{}{int64(1), int64(2), int64(3), int64(4), int64(5)}},
+			context:  map[string]any{"items": []any{int64(1), int64(2), int64(3), int64(4), int64(5)}},
 			expected: "1,2 3,4 5 ",
 		},
 		{
 			name:     "slice filter with fill",
 			template: "{% for group in items | slice(3, 0) %}{{ group | join(',') }} {% endfor %}",
-			context:  map[string]interface{}{"items": []interface{}{int64(1), int64(2), int64(3), int64(4), int64(5)}},
+			context:  map[string]any{"items": []any{int64(1), int64(2), int64(3), int64(4), int64(5)}},
 			expected: "1,2 3,4 5 ",
 		},
 		{
 			name:     "batch filter basic",
 			template: "{% for batch in items | batch(3) %}{{ batch | join(',') }} {% endfor %}",
-			context:  map[string]interface{}{"items": []interface{}{int64(1), int64(2), int64(3), int64(4), int64(5), int64(6)}},
+			context:  map[string]any{"items": []any{int64(1), int64(2), int64(3), int64(4), int64(5), int64(6)}},
 			expected: "1,2,3 4,5,6 ",
 		},
 		{
 			name:     "batch filter incomplete",
 			template: "{% for batch in items | batch(3) %}{{ batch | join(',') }} {% endfor %}",
-			context:  map[string]interface{}{"items": []interface{}{int64(1), int64(2), int64(3), int64(4), int64(5)}},
+			context:  map[string]any{"items": []any{int64(1), int64(2), int64(3), int64(4), int64(5)}},
 			expected: "1,2,3 4,5 ",
 		},
 		{
 			name:     "batch filter with fill",
 			template: "{% for batch in items | batch(3, 0) %}{{ batch | join(',') }} {% endfor %}",
-			context:  map[string]interface{}{"items": []interface{}{int64(1), int64(2), int64(3), int64(4), int64(5)}},
+			context:  map[string]any{"items": []any{int64(1), int64(2), int64(3), int64(4), int64(5)}},
 			expected: "1,2,3 4,5,0 ",
 		},
 		{
 			name:     "sum filter basic",
 			template: "{{ items | sum }}",
-			context:  map[string]interface{}{"items": []interface{}{int64(1), int64(2), int64(3), int64(4), int64(5)}},
+			context:  map[string]any{"items": []any{int64(1), int64(2), int64(3), int64(4), int64(5)}},
 			expected: "15",
 		},
 		{
 			name:     "sum filter with start",
 			template: "{{ items | sum(10) }}",
-			context:  map[string]interface{}{"items": []interface{}{int64(1), int64(2), int64(3)}},
+			context:  map[string]any{"items": []any{int64(1), int64(2), int64(3)}},
 			expected: "16",
 		},
 		{
 			name:     "sum filter with attribute",
 			template: "{{ items | sum('price') }}",
-			context: map[string]interface{}{
-				"items": []interface{}{
-					map[string]interface{}{"name": "Apple", "price": int64(10)},
-					map[string]interface{}{"name": "Banana", "price": int64(5)},
-					map[string]interface{}{"name": "Cherry", "price": int64(15)},
+			context: map[string]any{
+				"items": []any{
+					map[string]any{"name": "Apple", "price": int64(10)},
+					map[string]any{"name": "Banana", "price": int64(5)},
+					map[string]any{"name": "Cherry", "price": int64(15)},
 				},
 			},
 			expected: "30",
@@ -689,29 +689,29 @@ func TestFilters(t *testing.T) {
 		{
 			name:     "sum filter empty list",
 			template: "{{ items | sum }}",
-			context:  map[string]interface{}{"items": []interface{}{}},
+			context:  map[string]any{"items": []any{}},
 			expected: "0",
 		},
 		{
 			name:     "min filter basic",
 			template: "{{ items | min }}",
-			context:  map[string]interface{}{"items": []interface{}{int64(5), int64(2), int64(8), int64(1), int64(9)}},
+			context:  map[string]any{"items": []any{int64(5), int64(2), int64(8), int64(1), int64(9)}},
 			expected: "1",
 		},
 		{
 			name:     "min filter strings",
 			template: "{{ items | min }}",
-			context:  map[string]interface{}{"items": []interface{}{"banana", "apple", "cherry"}},
+			context:  map[string]any{"items": []any{"banana", "apple", "cherry"}},
 			expected: "apple",
 		},
 		{
 			name:     "min filter by attribute",
 			template: "{{ (users | min(false, 'age')).name }}",
-			context: map[string]interface{}{
-				"users": []interface{}{
-					map[string]interface{}{"name": "Alice", "age": int64(30)},
-					map[string]interface{}{"name": "Bob", "age": int64(25)},
-					map[string]interface{}{"name": "Charlie", "age": int64(35)},
+			context: map[string]any{
+				"users": []any{
+					map[string]any{"name": "Alice", "age": int64(30)},
+					map[string]any{"name": "Bob", "age": int64(25)},
+					map[string]any{"name": "Charlie", "age": int64(35)},
 				},
 			},
 			expected: "Bob",
@@ -719,23 +719,23 @@ func TestFilters(t *testing.T) {
 		{
 			name:     "max filter basic",
 			template: "{{ items | max }}",
-			context:  map[string]interface{}{"items": []interface{}{int64(5), int64(2), int64(8), int64(1), int64(9)}},
+			context:  map[string]any{"items": []any{int64(5), int64(2), int64(8), int64(1), int64(9)}},
 			expected: "9",
 		},
 		{
 			name:     "max filter strings",
 			template: "{{ items | max }}",
-			context:  map[string]interface{}{"items": []interface{}{"banana", "apple", "cherry"}},
+			context:  map[string]any{"items": []any{"banana", "apple", "cherry"}},
 			expected: "cherry",
 		},
 		{
 			name:     "max filter by attribute",
 			template: "{{ (users | max(false, 'age')).name }}",
-			context: map[string]interface{}{
-				"users": []interface{}{
-					map[string]interface{}{"name": "Alice", "age": int64(30)},
-					map[string]interface{}{"name": "Bob", "age": int64(25)},
-					map[string]interface{}{"name": "Charlie", "age": int64(35)},
+			context: map[string]any{
+				"users": []any{
+					map[string]any{"name": "Alice", "age": int64(30)},
+					map[string]any{"name": "Bob", "age": int64(25)},
+					map[string]any{"name": "Charlie", "age": int64(35)},
 				},
 			},
 			expected: "Charlie",
@@ -743,12 +743,12 @@ func TestFilters(t *testing.T) {
 		{
 			name:     "groupby filter basic",
 			template: "{% for group in items | groupby('category') %}{{ group.grouper }}: {{ group.list | length }} {% endfor %}",
-			context: map[string]interface{}{
-				"items": []interface{}{
-					map[string]interface{}{"name": "Apple", "category": "fruit"},
-					map[string]interface{}{"name": "Banana", "category": "fruit"},
-					map[string]interface{}{"name": "Carrot", "category": "vegetable"},
-					map[string]interface{}{"name": "Cherry", "category": "fruit"},
+			context: map[string]any{
+				"items": []any{
+					map[string]any{"name": "Apple", "category": "fruit"},
+					map[string]any{"name": "Banana", "category": "fruit"},
+					map[string]any{"name": "Carrot", "category": "vegetable"},
+					map[string]any{"name": "Cherry", "category": "fruit"},
 				},
 			},
 			expected: "fruit: 3 vegetable: 1 ",
@@ -756,11 +756,11 @@ func TestFilters(t *testing.T) {
 		{
 			name:     "groupby filter iteration",
 			template: "{% for group in items | groupby('type') %}{{ group.grouper }}: {% for item in group.list %}{{ item.name }} {% endfor %}| {% endfor %}",
-			context: map[string]interface{}{
-				"items": []interface{}{
-					map[string]interface{}{"name": "A", "type": "1"},
-					map[string]interface{}{"name": "B", "type": "2"},
-					map[string]interface{}{"name": "C", "type": "1"},
+			context: map[string]any{
+				"items": []any{
+					map[string]any{"name": "A", "type": "1"},
+					map[string]any{"name": "B", "type": "2"},
+					map[string]any{"name": "C", "type": "1"},
 				},
 			},
 			expected: "1: A C | 2: B | ",
@@ -768,71 +768,71 @@ func TestFilters(t *testing.T) {
 		{
 			name:     "dictsort filter basic",
 			template: "{% for pair in dict | dictsort %}{{ pair[0] }}:{{ pair[1] }} {% endfor %}",
-			context: map[string]interface{}{
-				"dict": map[string]interface{}{"z": "last", "a": "first", "m": "middle"},
+			context: map[string]any{
+				"dict": map[string]any{"z": "last", "a": "first", "m": "middle"},
 			},
 			expected: "a:first m:middle z:last ",
 		},
 		{
 			name:     "dictsort filter reverse",
 			template: "{% for pair in dict | dictsort(false, 'key', true) %}{{ pair[0] }} {% endfor %}",
-			context: map[string]interface{}{
-				"dict": map[string]interface{}{"a": 1, "b": 2, "c": 3},
+			context: map[string]any{
+				"dict": map[string]any{"a": 1, "b": 2, "c": 3},
 			},
 			expected: "c b a ",
 		},
 		{
 			name:     "dictsort filter by value",
 			template: "{% for pair in dict | dictsort(false, 'value') %}{{ pair[0] }}:{{ pair[1] }} {% endfor %}",
-			context: map[string]interface{}{
-				"dict": map[string]interface{}{"a": int64(3), "b": int64(1), "c": int64(2)},
+			context: map[string]any{
+				"dict": map[string]any{"a": int64(3), "b": int64(1), "c": int64(2)},
 			},
 			expected: "b:1 c:2 a:3 ",
 		},
 		{
 			name:     "dictsort filter case sensitive",
 			template: "{% for pair in dict | dictsort(true) %}{{ pair[0] }} {% endfor %}",
-			context: map[string]interface{}{
-				"dict": map[string]interface{}{"Apple": 1, "banana": 2, "Cherry": 3},
+			context: map[string]any{
+				"dict": map[string]any{"Apple": 1, "banana": 2, "Cherry": 3},
 			},
 			expected: "Apple Cherry banana ",
 		},
 		{
 			name:     "items filter basic",
 			template: "{% for pair in dict | items %}{{ pair[0] }}:{{ pair[1] }} {% endfor %}",
-			context: map[string]interface{}{
-				"dict": map[string]interface{}{"name": "Alice", "age": int64(30)},
+			context: map[string]any{
+				"dict": map[string]any{"name": "Alice", "age": int64(30)},
 			},
 			expected: "", // Map iteration order is not guaranteed
 		},
 		{
 			name:     "items filter with undefined",
 			template: "{% for pair in missing | items %}{{ pair[0] }} {% endfor %}",
-			context:  map[string]interface{}{},
+			context:  map[string]any{},
 			expected: "",
 		},
 		{
 			name:     "attr filter basic",
 			template: "{{ user | attr('name') }}",
-			context: map[string]interface{}{
-				"user": map[string]interface{}{"name": "Bob", "age": int64(25)},
+			context: map[string]any{
+				"user": map[string]any{"name": "Bob", "age": int64(25)},
 			},
 			expected: "Bob",
 		},
 		{
 			name:     "attr filter missing attribute",
 			template: "{{ user | attr('missing') }}",
-			context: map[string]interface{}{
-				"user": map[string]interface{}{"name": "Bob"},
+			context: map[string]any{
+				"user": map[string]any{"name": "Bob"},
 			},
 			expected: "",
 		},
 		{
 			name:     "attr filter nested",
 			template: "{{ data | attr('user') | attr('name') }}",
-			context: map[string]interface{}{
-				"data": map[string]interface{}{
-					"user": map[string]interface{}{"name": "Charlie"},
+			context: map[string]any{
+				"data": map[string]any{
+					"user": map[string]any{"name": "Charlie"},
 				},
 			},
 			expected: "Charlie",
@@ -840,23 +840,23 @@ func TestFilters(t *testing.T) {
 		{
 			name:     "tojson filter basic",
 			template: "{{ data | tojson }}",
-			context: map[string]interface{}{
-				"data": map[string]interface{}{"name": "Alice", "age": int64(30)},
+			context: map[string]any{
+				"data": map[string]any{"name": "Alice", "age": int64(30)},
 			},
 			expected: "{\"age\":30,\"name\":\"Alice\"}",
 		},
 		{
 			name:     "tojson filter array",
 			template: "{{ items | tojson }}",
-			context: map[string]interface{}{
-				"items": []interface{}{int64(1), int64(2), int64(3)},
+			context: map[string]any{
+				"items": []any{int64(1), int64(2), int64(3)},
 			},
 			expected: "[1,2,3]",
 		},
 		{
 			name:     "tojson filter string",
 			template: "{{ text | tojson }}",
-			context: map[string]interface{}{
+			context: map[string]any{
 				"text": "hello world",
 			},
 			expected: "\"hello world\"",
@@ -864,8 +864,8 @@ func TestFilters(t *testing.T) {
 		{
 			name:     "tojson filter with indent",
 			template: "{{ data | tojson(2) }}",
-			context: map[string]interface{}{
-				"data": map[string]interface{}{"a": int64(1), "b": int64(2)},
+			context: map[string]any{
+				"data": map[string]any{"a": int64(1), "b": int64(2)},
 			},
 			expected: "{\n  \"a\": 1,\n  \"b\": 2\n}",
 		},
@@ -891,7 +891,7 @@ func TestFilterHelpers(t *testing.T) {
 	t.Run("toString", func(t *testing.T) {
 		cases := []struct {
 			name string
-			in   interface{}
+			in   any
 			want string
 		}{
 			{"nil", nil, ""},
@@ -901,7 +901,7 @@ func TestFilterHelpers(t *testing.T) {
 			{"bool true", true, "True"},
 			{"bool false", false, "False"},
 			{"int", 42, "42"},
-			{"fallback", []interface{}{int64(1), int64(2)}, "[1 2]"},
+			{"fallback", []any{int64(1), int64(2)}, "[1 2]"},
 		}
 		for _, c := range cases {
 			t.Run(c.name, func(t *testing.T) {
@@ -913,7 +913,7 @@ func TestFilterHelpers(t *testing.T) {
 	t.Run("toFloat64", func(t *testing.T) {
 		cases := []struct {
 			name string
-			in   interface{}
+			in   any
 			ok   bool
 			want float64
 		}{
@@ -940,16 +940,16 @@ func TestFilterHelpers(t *testing.T) {
 	t.Run("isEmpty", func(t *testing.T) {
 		cases := []struct {
 			name string
-			in   interface{}
+			in   any
 			want bool
 		}{
 			{"nil", nil, true},
 			{"empty string", "", true},
 			{"non-empty string", "x", false},
-			{"empty slice", []interface{}{}, true},
-			{"non-empty slice", []interface{}{1}, false},
-			{"empty map", map[string]interface{}{}, true},
-			{"non-empty map", map[string]interface{}{"a": 1}, false},
+			{"empty slice", []any{}, true},
+			{"non-empty slice", []any{1}, false},
+			{"empty map", map[string]any{}, true},
+			{"non-empty map", map[string]any{"a": 1}, false},
 			{"bool false", false, true},
 			{"bool true", true, false},
 			{"int zero", 0, true},
@@ -968,8 +968,8 @@ func TestFilterHelpers(t *testing.T) {
 	})
 
 	t.Run("isNil", func(t *testing.T) {
-		var nilMap map[string]interface{}
-		var nilSlice []interface{}
+		var nilMap map[string]any
+		var nilSlice []any
 		assert.True(t, isNil(nil))
 		assert.True(t, isNil(nilMap))
 		assert.True(t, isNil(nilSlice))
@@ -984,12 +984,12 @@ func TestFilterHelpers(t *testing.T) {
 		}
 		cases := []struct {
 			name string
-			item interface{}
+			item any
 			attr string
-			want interface{}
+			want any
 		}{
-			{"map present", map[string]interface{}{"k": "v"}, "k", "v"},
-			{"map absent", map[string]interface{}{"k": "v"}, "missing", nil},
+			{"map present", map[string]any{"k": "v"}, "k", "v"},
+			{"map absent", map[string]any{"k": "v"}, "missing", nil},
 			{"struct present", sample{Name: "Bob", Age: 5}, "Name", "Bob"},
 			{"struct absent", sample{Name: "Bob"}, "Missing", nil},
 			{"non-container", 42, "x", nil},
@@ -1005,7 +1005,7 @@ func TestFilterHelpers(t *testing.T) {
 	t.Run("compareValues", func(t *testing.T) {
 		cases := []struct {
 			name          string
-			a, b          interface{}
+			a, b          any
 			caseSensitive bool
 			want          bool
 		}{
@@ -1030,8 +1030,8 @@ func TestFilterNumericEdges(t *testing.T) {
 	t.Run("abs", func(t *testing.T) {
 		cases := []struct {
 			name    string
-			in      interface{}
-			want    interface{}
+			in      any
+			want    any
 			wantErr bool
 		}{
 			{"int64 negative", int64(-5), int64(5), false},
@@ -1107,32 +1107,32 @@ func TestFilterNumericEdges(t *testing.T) {
 		_, err := filterSum("not-slice", nil)
 		require.Error(t, err)
 
-		got, err := filterSum([]interface{}{1, int64(2), 3.0, float32(4)}, nil)
+		got, err := filterSum([]any{1, int64(2), 3.0, float32(4)}, nil)
 		require.NoError(t, err)
 		assert.Equal(t, int64(10), got)
 
-		got, err = filterSum([]interface{}{1.5, 2.0}, nil)
+		got, err = filterSum([]any{1.5, 2.0}, nil)
 		require.NoError(t, err)
 		assert.Equal(t, 3.5, got)
 
-		got, err = filterSum([]interface{}{int64(1), "skip", int64(2)}, nil)
+		got, err = filterSum([]any{int64(1), "skip", int64(2)}, nil)
 		require.NoError(t, err)
 		assert.Equal(t, int64(3), got)
 
-		got, err = filterSum([]interface{}{int64(1)}, []interface{}{int64(10)})
+		got, err = filterSum([]any{int64(1)}, []any{int64(10)})
 		require.NoError(t, err)
 		assert.Equal(t, int64(11), got)
 
-		got, err = filterSum([]interface{}{int64(1)}, []interface{}{5})
+		got, err = filterSum([]any{int64(1)}, []any{5})
 		require.NoError(t, err)
 		assert.Equal(t, int64(6), got)
 
 		got, err = filterSum(
-			[]interface{}{
-				map[string]interface{}{"p": int64(2)},
-				map[string]interface{}{"p": int64(3)},
+			[]any{
+				map[string]any{"p": int64(2)},
+				map[string]any{"p": int64(3)},
 			},
-			[]interface{}{"p"},
+			[]any{"p"},
 		)
 		require.NoError(t, err)
 		assert.Equal(t, int64(5), got)
@@ -1144,19 +1144,19 @@ func TestFilterNumericEdges(t *testing.T) {
 		_, err = filterMax("not-slice", nil)
 		require.Error(t, err)
 
-		got, err := filterMin([]interface{}{}, nil)
+		got, err := filterMin([]any{}, nil)
 		require.NoError(t, err)
 		assert.Nil(t, got)
 
-		got, err = filterMax([]interface{}{}, nil)
+		got, err = filterMax([]any{}, nil)
 		require.NoError(t, err)
 		assert.Nil(t, got)
 
-		got, err = filterMin([]interface{}{"B", "a", "C"}, []interface{}{true})
+		got, err = filterMin([]any{"B", "a", "C"}, []any{true})
 		require.NoError(t, err)
 		assert.Equal(t, "B", got)
 
-		got, err = filterMax([]interface{}{int64(1), int64(9), int64(3)}, nil)
+		got, err = filterMax([]any{int64(1), int64(9), int64(3)}, nil)
 		require.NoError(t, err)
 		assert.Equal(t, int64(9), got)
 	})
@@ -1187,54 +1187,54 @@ func TestFilterSequenceEdges(t *testing.T) {
 		}
 		for name, fn := range fns {
 			t.Run(name, func(t *testing.T) {
-				_, err := fn(notSlice, []interface{}{"x"})
+				_, err := fn(notSlice, []any{"x"})
 				require.Error(t, err)
 			})
 		}
 	})
 
 	t.Run("join", func(t *testing.T) {
-		_, err := filterJoin([]interface{}{"a"}, nil)
+		_, err := filterJoin([]any{"a"}, nil)
 		require.Error(t, err)
-		got, err := filterJoin([]interface{}{"a", int64(2), true}, []interface{}{"-"})
+		got, err := filterJoin([]any{"a", int64(2), true}, []any{"-"})
 		require.NoError(t, err)
 		assert.Equal(t, "a-2-True", got)
 	})
 
 	t.Run("reverse/first/last", func(t *testing.T) {
-		got, err := filterReverse([]interface{}{1, 2, 3}, nil)
+		got, err := filterReverse([]any{1, 2, 3}, nil)
 		require.NoError(t, err)
-		assert.Equal(t, []interface{}{3, 2, 1}, got)
+		assert.Equal(t, []any{3, 2, 1}, got)
 
-		got, err = filterFirst([]interface{}{}, nil)
-		require.NoError(t, err)
-		assert.Nil(t, got)
-
-		got, err = filterLast([]interface{}{}, nil)
+		got, err = filterFirst([]any{}, nil)
 		require.NoError(t, err)
 		assert.Nil(t, got)
 
-		got, err = filterFirst([]interface{}{"a", "b"}, nil)
+		got, err = filterLast([]any{}, nil)
+		require.NoError(t, err)
+		assert.Nil(t, got)
+
+		got, err = filterFirst([]any{"a", "b"}, nil)
 		require.NoError(t, err)
 		assert.Equal(t, "a", got)
 
-		got, err = filterLast([]interface{}{"a", "b"}, nil)
+		got, err = filterLast([]any{"a", "b"}, nil)
 		require.NoError(t, err)
 		assert.Equal(t, "b", got)
 	})
 
 	t.Run("list", func(t *testing.T) {
-		got, err := filterList([]interface{}{1, 2}, nil)
+		got, err := filterList([]any{1, 2}, nil)
 		require.NoError(t, err)
-		assert.Equal(t, []interface{}{1, 2}, got)
+		assert.Equal(t, []any{1, 2}, got)
 
 		got, err = filterList("ab", nil)
 		require.NoError(t, err)
-		assert.Equal(t, []interface{}{"a", "b"}, got)
+		assert.Equal(t, []any{"a", "b"}, got)
 
 		got, err = filterList(int64(5), nil)
 		require.NoError(t, err)
-		assert.Equal(t, []interface{}{int64(5)}, got)
+		assert.Equal(t, []any{int64(5)}, got)
 	})
 
 	t.Run("length", func(t *testing.T) {
@@ -1242,11 +1242,11 @@ func TestFilterSequenceEdges(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, int64(5), got)
 
-		got, err = filterLength([]interface{}{1, 2}, nil)
+		got, err = filterLength([]any{1, 2}, nil)
 		require.NoError(t, err)
 		assert.Equal(t, int64(2), got)
 
-		got, err = filterLength(map[string]interface{}{"a": 1}, nil)
+		got, err = filterLength(map[string]any{"a": 1}, nil)
 		require.NoError(t, err)
 		assert.Equal(t, int64(1), got)
 
@@ -1255,56 +1255,56 @@ func TestFilterSequenceEdges(t *testing.T) {
 	})
 
 	t.Run("slice", func(t *testing.T) {
-		_, err := filterSlice([]interface{}{1, 2}, nil)
+		_, err := filterSlice([]any{1, 2}, nil)
 		require.Error(t, err)
-		_, err = filterSlice([]interface{}{1, 2}, []interface{}{"x"})
+		_, err = filterSlice([]any{1, 2}, []any{"x"})
 		require.Error(t, err)
-		_, err = filterSlice([]interface{}{1, 2}, []interface{}{0})
+		_, err = filterSlice([]any{1, 2}, []any{0})
 		require.Error(t, err)
 
-		got, err := filterSlice([]interface{}{1, 2, 3, 4, 5}, []interface{}{2})
+		got, err := filterSlice([]any{1, 2, 3, 4, 5}, []any{2})
 		require.NoError(t, err)
 		assert.Len(t, got, 2)
 
-		got, err = filterSlice([]interface{}{1, 2, 3}, []interface{}{int64(2), "fill"})
+		got, err = filterSlice([]any{1, 2, 3}, []any{int64(2), "fill"})
 		require.NoError(t, err)
-		groups := got.([]interface{})
+		groups := got.([]any)
 		assert.Len(t, groups, 2)
-		assert.Equal(t, []interface{}{1, 2}, groups[0])
-		assert.Equal(t, []interface{}{3}, groups[1])
+		assert.Equal(t, []any{1, 2}, groups[0])
+		assert.Equal(t, []any{3}, groups[1])
 	})
 
 	t.Run("batch", func(t *testing.T) {
-		_, err := filterBatch([]interface{}{1}, nil)
+		_, err := filterBatch([]any{1}, nil)
 		require.Error(t, err)
-		_, err = filterBatch([]interface{}{1}, []interface{}{"x"})
+		_, err = filterBatch([]any{1}, []any{"x"})
 		require.Error(t, err)
-		_, err = filterBatch([]interface{}{1}, []interface{}{0})
+		_, err = filterBatch([]any{1}, []any{0})
 		require.Error(t, err)
 
-		got, err := filterBatch([]interface{}{1, 2, 3, 4, 5}, []interface{}{int64(2)})
+		got, err := filterBatch([]any{1, 2, 3, 4, 5}, []any{int64(2)})
 		require.NoError(t, err)
 		assert.Len(t, got, 3)
 
-		got, err = filterBatch([]interface{}{1, 2, 3}, []interface{}{2, "fill"})
+		got, err = filterBatch([]any{1, 2, 3}, []any{2, "fill"})
 		require.NoError(t, err)
-		batches := got.([]interface{})
-		assert.Equal(t, []interface{}{3, "fill"}, batches[1])
+		batches := got.([]any)
+		assert.Equal(t, []any{3, "fill"}, batches[1])
 	})
 
 	t.Run("groupby", func(t *testing.T) {
-		_, err := filterGroupby([]interface{}{1}, nil)
+		_, err := filterGroupby([]any{1}, nil)
 		require.Error(t, err)
-		_, err = filterGroupby([]interface{}{1}, []interface{}{42})
+		_, err = filterGroupby([]any{1}, []any{42})
 		require.Error(t, err)
 
 		got, err := filterGroupby(
-			[]interface{}{
-				map[string]interface{}{"c": "x", "n": "1"},
-				map[string]interface{}{"c": "y", "n": "2"},
-				map[string]interface{}{"c": "x", "n": "3"},
+			[]any{
+				map[string]any{"c": "x", "n": "1"},
+				map[string]any{"c": "y", "n": "2"},
+				map[string]any{"c": "x", "n": "3"},
 			},
-			[]interface{}{"c"},
+			[]any{"c"},
 		)
 		require.NoError(t, err)
 		assert.Len(t, got, 2)
@@ -1315,48 +1315,48 @@ func TestFilterSequenceEdges(t *testing.T) {
 		require.Error(t, err)
 
 		got, err := filterDictsort(
-			map[string]interface{}{"b": 2, "a": 1},
-			[]interface{}{true, "key", false},
+			map[string]any{"b": 2, "a": 1},
+			[]any{true, "key", false},
 		)
 		require.NoError(t, err)
-		pairs := got.([]interface{})
-		assert.Equal(t, []interface{}{"a", 1}, pairs[0])
+		pairs := got.([]any)
+		assert.Equal(t, []any{"a", 1}, pairs[0])
 	})
 
 	t.Run("items", func(t *testing.T) {
 		got, err := filterItems(nil, nil)
 		require.NoError(t, err)
-		assert.Equal(t, []interface{}{}, got)
+		assert.Equal(t, []any{}, got)
 
 		_, err = filterItems("not-map", nil)
 		require.Error(t, err)
 
-		got, err = filterItems(map[string]interface{}{"a": 1}, nil)
+		got, err = filterItems(map[string]any{"a": 1}, nil)
 		require.NoError(t, err)
 		assert.Len(t, got, 1)
 	})
 
 	t.Run("attr", func(t *testing.T) {
-		_, err := filterAttr(map[string]interface{}{"a": 1}, nil)
+		_, err := filterAttr(map[string]any{"a": 1}, nil)
 		require.Error(t, err)
-		_, err = filterAttr(map[string]interface{}{"a": 1}, []interface{}{42})
+		_, err = filterAttr(map[string]any{"a": 1}, []any{42})
 		require.Error(t, err)
 
-		got, err := filterAttr(map[string]interface{}{"a": "v"}, []interface{}{"a"})
+		got, err := filterAttr(map[string]any{"a": "v"}, []any{"a"})
 		require.NoError(t, err)
 		assert.Equal(t, "v", got)
 	})
 
 	t.Run("tojson", func(t *testing.T) {
-		got, err := filterToJSON(map[string]interface{}{"a": 1}, nil)
+		got, err := filterToJSON(map[string]any{"a": 1}, nil)
 		require.NoError(t, err)
 		assert.Equal(t, "{\"a\":1}", got)
 
-		got, err = filterToJSON(map[string]interface{}{"a": 1}, []interface{}{2})
+		got, err = filterToJSON(map[string]any{"a": 1}, []any{2})
 		require.NoError(t, err)
 		assert.Contains(t, got, "\n")
 
-		got, err = filterToJSON([]interface{}{1, 2}, []interface{}{int64(0)})
+		got, err = filterToJSON([]any{1, 2}, []any{int64(0)})
 		require.NoError(t, err)
 		assert.Equal(t, "[1,2]", got)
 
@@ -1365,100 +1365,100 @@ func TestFilterSequenceEdges(t *testing.T) {
 	})
 
 	t.Run("unique", func(t *testing.T) {
-		got, err := filterUnique([]interface{}{int64(1), int64(1), int64(2)}, nil)
+		got, err := filterUnique([]any{int64(1), int64(1), int64(2)}, nil)
 		require.NoError(t, err)
-		assert.Equal(t, []interface{}{int64(1), int64(2)}, got)
+		assert.Equal(t, []any{int64(1), int64(2)}, got)
 
-		got, err = filterUnique([]interface{}{"A", "a"}, []interface{}{true})
+		got, err = filterUnique([]any{"A", "a"}, []any{true})
 		require.NoError(t, err)
-		assert.Equal(t, []interface{}{"A", "a"}, got)
+		assert.Equal(t, []any{"A", "a"}, got)
 	})
 
 	t.Run("sort with attribute", func(t *testing.T) {
 		got, err := filterSort(
-			[]interface{}{
-				map[string]interface{}{"n": int64(2)},
-				map[string]interface{}{"n": int64(1)},
+			[]any{
+				map[string]any{"n": int64(2)},
+				map[string]any{"n": int64(1)},
 			},
-			[]interface{}{false, false, "n"},
+			[]any{false, false, "n"},
 		)
 		require.NoError(t, err)
-		first := got.([]interface{})[0].(map[string]interface{})
+		first := got.([]any)[0].(map[string]any)
 		assert.Equal(t, int64(1), first["n"])
 
-		got, err = filterSort([]interface{}{int64(2), int64(1)}, []interface{}{true})
+		got, err = filterSort([]any{int64(2), int64(1)}, []any{true})
 		require.NoError(t, err)
-		assert.Equal(t, []interface{}{int64(2), int64(1)}, got)
+		assert.Equal(t, []any{int64(2), int64(1)}, got)
 	})
 }
 
 func TestFilterPredicateEdges(t *testing.T) {
-	items := []interface{}{int64(1), int64(2), int64(3)}
-	users := []interface{}{
-		map[string]interface{}{"name": "Alice", "age": int64(30)},
-		map[string]interface{}{"name": "Bob"},
+	items := []any{int64(1), int64(2), int64(3)}
+	users := []any{
+		map[string]any{"name": "Alice", "age": int64(30)},
+		map[string]any{"name": "Bob"},
 	}
 
 	t.Run("select/reject arg validation", func(t *testing.T) {
 		_, err := filterSelect(items, nil)
 		require.Error(t, err)
-		_, err = filterSelect(items, []interface{}{42})
+		_, err = filterSelect(items, []any{42})
 		require.Error(t, err)
-		_, err = filterSelect(items, []interface{}{"nope"})
+		_, err = filterSelect(items, []any{"nope"})
 		require.Error(t, err)
 
 		_, err = filterReject(items, nil)
 		require.Error(t, err)
-		_, err = filterReject(items, []interface{}{42})
+		_, err = filterReject(items, []any{42})
 		require.Error(t, err)
-		_, err = filterReject(items, []interface{}{"nope"})
+		_, err = filterReject(items, []any{"nope"})
 		require.Error(t, err)
 	})
 
 	t.Run("select/reject success", func(t *testing.T) {
-		got, err := filterSelect(items, []interface{}{"odd"})
+		got, err := filterSelect(items, []any{"odd"})
 		require.NoError(t, err)
-		assert.Equal(t, []interface{}{int64(1), int64(3)}, got)
+		assert.Equal(t, []any{int64(1), int64(3)}, got)
 
-		got, err = filterReject(items, []interface{}{"odd"})
+		got, err = filterReject(items, []any{"odd"})
 		require.NoError(t, err)
-		assert.Equal(t, []interface{}{int64(2)}, got)
+		assert.Equal(t, []any{int64(2)}, got)
 	})
 
 	t.Run("selectattr/rejectattr arg validation", func(t *testing.T) {
 		_, err := filterSelectAttr(users, nil)
 		require.Error(t, err)
-		_, err = filterSelectAttr(users, []interface{}{42})
+		_, err = filterSelectAttr(users, []any{42})
 		require.Error(t, err)
-		_, err = filterSelectAttr(users, []interface{}{"age", 42})
+		_, err = filterSelectAttr(users, []any{"age", 42})
 		require.Error(t, err)
-		_, err = filterSelectAttr(users, []interface{}{"age", "nope"})
+		_, err = filterSelectAttr(users, []any{"age", "nope"})
 		require.Error(t, err)
 
 		_, err = filterRejectAttr(users, nil)
 		require.Error(t, err)
-		_, err = filterRejectAttr(users, []interface{}{42})
+		_, err = filterRejectAttr(users, []any{42})
 		require.Error(t, err)
-		_, err = filterRejectAttr(users, []interface{}{"age", 42})
+		_, err = filterRejectAttr(users, []any{"age", 42})
 		require.Error(t, err)
-		_, err = filterRejectAttr(users, []interface{}{"age", "nope"})
+		_, err = filterRejectAttr(users, []any{"age", "nope"})
 		require.Error(t, err)
 	})
 
 	t.Run("selectattr/rejectattr success", func(t *testing.T) {
-		got, err := filterSelectAttr(users, []interface{}{"age"})
+		got, err := filterSelectAttr(users, []any{"age"})
 		require.NoError(t, err)
 		assert.Len(t, got, 1)
 
-		got, err = filterRejectAttr(users, []interface{}{"age"})
+		got, err = filterRejectAttr(users, []any{"age"})
 		require.NoError(t, err)
 		assert.Len(t, got, 1)
 
-		got, err = filterSelectAttr(users, []interface{}{"age", "defined"})
+		got, err = filterSelectAttr(users, []any{"age", "defined"})
 		require.NoError(t, err)
 		assert.Len(t, got, 1)
 
-		got, err = filterRejectAttr(users, []interface{}{"age", "defined"})
+		got, err = filterRejectAttr(users, []any{"age", "defined"})
 		require.NoError(t, err)
 		assert.Len(t, got, 1)
 	})
@@ -1466,30 +1466,30 @@ func TestFilterPredicateEdges(t *testing.T) {
 	t.Run("map arg validation", func(t *testing.T) {
 		_, err := filterMap(items, nil)
 		require.Error(t, err)
-		_, err = filterMap(items, []interface{}{42})
+		_, err = filterMap(items, []any{42})
 		require.Error(t, err)
-		_, err = filterMap(items, []interface{}{"unknownfilter"})
+		_, err = filterMap(items, []any{"unknownfilter"})
 		require.Error(t, err)
-		_, err = filterMap(items, []interface{}{"attribute", 42})
+		_, err = filterMap(items, []any{"attribute", 42})
 		require.Error(t, err)
 	})
 
 	t.Run("map success", func(t *testing.T) {
-		got, err := filterMap([]interface{}{"a", "b"}, []interface{}{"upper"})
+		got, err := filterMap([]any{"a", "b"}, []any{"upper"})
 		require.NoError(t, err)
-		assert.Equal(t, []interface{}{"A", "B"}, got)
+		assert.Equal(t, []any{"A", "B"}, got)
 
-		got, err = filterMap(users, []interface{}{"attribute", "name"})
+		got, err = filterMap(users, []any{"attribute", "name"})
 		require.NoError(t, err)
-		assert.Equal(t, []interface{}{"Alice", "Bob"}, got)
+		assert.Equal(t, []any{"Alice", "Bob"}, got)
 
-		got, err = filterMap(users, []interface{}{"attribute", "email", "default", "N/A"})
+		got, err = filterMap(users, []any{"attribute", "email", "default", "N/A"})
 		require.NoError(t, err)
-		assert.Equal(t, []interface{}{"N/A", "N/A"}, got)
+		assert.Equal(t, []any{"N/A", "N/A"}, got)
 	})
 
 	t.Run("map filter error propagation", func(t *testing.T) {
-		_, err := filterMap([]interface{}{"x"}, []interface{}{"abs"})
+		_, err := filterMap([]any{"x"}, []any{"abs"})
 		require.Error(t, err)
 	})
 }
@@ -1498,18 +1498,18 @@ func TestFilterStringEdges(t *testing.T) {
 	t.Run("default arg required", func(t *testing.T) {
 		_, err := filterDefault("x", nil)
 		require.Error(t, err)
-		got, err := filterDefault("", []interface{}{"fallback"})
+		got, err := filterDefault("", []any{"fallback"})
 		require.NoError(t, err)
 		assert.Equal(t, "fallback", got)
-		got, err = filterDefault("value", []interface{}{"fallback"})
+		got, err = filterDefault("value", []any{"fallback"})
 		require.NoError(t, err)
 		assert.Equal(t, "value", got)
 	})
 
 	t.Run("replace requires args", func(t *testing.T) {
-		_, err := filterReplace("x", []interface{}{"only-one"})
+		_, err := filterReplace("x", []any{"only-one"})
 		require.Error(t, err)
-		got, err := filterReplace("a-a", []interface{}{"a", "b"})
+		got, err := filterReplace("a-a", []any{"a", "b"})
 		require.NoError(t, err)
 		assert.Equal(t, "b-b", got)
 	})
@@ -1553,21 +1553,21 @@ func TestFilterStringEdges(t *testing.T) {
 	})
 
 	t.Run("format", func(t *testing.T) {
-		got, err := filterFormat("%s-%d", []interface{}{"a", 1})
+		got, err := filterFormat("%s-%d", []any{"a", 1})
 		require.NoError(t, err)
 		assert.Equal(t, "a-1", got)
 	})
 
 	t.Run("center", func(t *testing.T) {
-		got, err := filterCenter("hi", []interface{}{int64(6)})
+		got, err := filterCenter("hi", []any{int64(6)})
 		require.NoError(t, err)
 		assert.Equal(t, "  hi  ", got)
 
-		got, err = filterCenter("hi", []interface{}{6})
+		got, err = filterCenter("hi", []any{6})
 		require.NoError(t, err)
 		assert.Equal(t, "  hi  ", got)
 
-		got, err = filterCenter("toolong", []interface{}{int64(3)})
+		got, err = filterCenter("toolong", []any{int64(3)})
 		require.NoError(t, err)
 		assert.Equal(t, "toolong", got)
 
@@ -1577,19 +1577,19 @@ func TestFilterStringEdges(t *testing.T) {
 	})
 
 	t.Run("indent", func(t *testing.T) {
-		got, err := filterIndent("a\nb", []interface{}{int64(2)})
+		got, err := filterIndent("a\nb", []any{int64(2)})
 		require.NoError(t, err)
 		assert.Equal(t, "a\n  b", got)
 
-		got, err = filterIndent("a\nb", []interface{}{2, true})
+		got, err = filterIndent("a\nb", []any{2, true})
 		require.NoError(t, err)
 		assert.Equal(t, "  a\n  b", got)
 
-		got, err = filterIndent("a\n\nb", []interface{}{int64(2), false, true})
+		got, err = filterIndent("a\n\nb", []any{int64(2), false, true})
 		require.NoError(t, err)
 		assert.Equal(t, "a\n  \n  b", got)
 
-		got, err = filterIndent("a\n\nb", []interface{}{int64(2), false, false})
+		got, err = filterIndent("a\n\nb", []any{int64(2), false, false})
 		require.NoError(t, err)
 		assert.Equal(t, "a\n\n  b", got)
 	})
@@ -1597,7 +1597,7 @@ func TestFilterStringEdges(t *testing.T) {
 	t.Run("negative width does not panic", func(t *testing.T) {
 		// Regression: negative widths previously panicked (strings.Repeat /
 		// negative slice). They must clamp and return a valid string instead.
-		neg := []interface{}{int64(-5)}
+		neg := []any{int64(-5)}
 
 		got, err := filterIndent("a\nb", neg)
 		require.NoError(t, err)
@@ -1607,7 +1607,7 @@ func TestFilterStringEdges(t *testing.T) {
 		require.NoError(t, err)
 		assert.NotNil(t, got)
 
-		got, err = filterTruncate("hello world example", []interface{}{int64(1000), false, "...", int64(-2000)})
+		got, err = filterTruncate("hello world example", []any{int64(1000), false, "...", int64(-2000)})
 		require.NoError(t, err)
 		assert.NotNil(t, got)
 
@@ -1627,75 +1627,75 @@ func TestFilterStringEdges(t *testing.T) {
 	})
 
 	t.Run("truncate", func(t *testing.T) {
-		got, err := filterTruncate("short", []interface{}{int64(20)})
+		got, err := filterTruncate("short", []any{int64(20)})
 		require.NoError(t, err)
 		assert.Equal(t, "short", got)
 
-		got, err = filterTruncate("foo bar baz qux", []interface{}{9})
+		got, err = filterTruncate("foo bar baz qux", []any{9})
 		require.NoError(t, err)
 		assert.Equal(t, "foo...", got)
 
-		got, err = filterTruncate("foo bar baz qux quux", []interface{}{int64(9), true})
+		got, err = filterTruncate("foo bar baz qux quux", []any{int64(9), true})
 		require.NoError(t, err)
 		assert.Equal(t, "foo ba...", got)
 
-		got, err = filterTruncate("abcdefghij", []interface{}{int64(8), true, "..", int64(0)})
+		got, err = filterTruncate("abcdefghij", []any{int64(8), true, "..", int64(0)})
 		require.NoError(t, err)
 		assert.Equal(t, "abcdef..", got)
 
-		got, err = filterTruncate("aaaaaaaaaa", []interface{}{int64(2), true, "...", int64(0)})
+		got, err = filterTruncate("aaaaaaaaaa", []any{int64(2), true, "...", int64(0)})
 		require.NoError(t, err)
 		assert.Equal(t, "...", got)
 
-		got, err = filterTruncate("aaaaaaaaaa", []interface{}{int64(2), false, "...", int64(0)})
+		got, err = filterTruncate("aaaaaaaaaa", []any{int64(2), false, "...", int64(0)})
 		require.NoError(t, err)
 		assert.Equal(t, "...", got)
 
-		got, err = filterTruncate("xxxxxxxxxx", []interface{}{int64(6), false, "...", int64(0)})
+		got, err = filterTruncate("xxxxxxxxxx", []any{int64(6), false, "...", int64(0)})
 		require.NoError(t, err)
 		assert.Equal(t, "xxx...", got)
 
 		// leeway provided as int (not int64) and a space exists before truncateAt
-		got, err = filterTruncate("foo bar baz qux", []interface{}{12, false, "...", 0})
+		got, err = filterTruncate("foo bar baz qux", []any{12, false, "...", 0})
 		require.NoError(t, err)
 		assert.Equal(t, "foo bar...", got)
 	})
 
 	t.Run("wordwrap", func(t *testing.T) {
-		got, err := filterWordwrap("hello world test", []interface{}{int64(10)})
+		got, err := filterWordwrap("hello world test", []any{int64(10)})
 		require.NoError(t, err)
 		assert.Equal(t, "hello\nworld test", got)
 
-		got, err = filterWordwrap("verylongword", []interface{}{int64(5), true})
+		got, err = filterWordwrap("verylongword", []any{int64(5), true})
 		require.NoError(t, err)
 		assert.Equal(t, "veryl\nongwo\nrd", got)
 
-		got, err = filterWordwrap("short verylongword end", []interface{}{int64(5), false})
+		got, err = filterWordwrap("short verylongword end", []any{int64(5), false})
 		require.NoError(t, err)
 		assert.Equal(t, "short\nverylongword\nend", got)
 
-		got, err = filterWordwrap("a b c", []interface{}{10, true, "|"})
+		got, err = filterWordwrap("a b c", []any{10, true, "|"})
 		require.NoError(t, err)
 		assert.Equal(t, "a b c", got)
 
-		got, err = filterWordwrap("para1\n\npara2 words here", []interface{}{int64(8)})
+		got, err = filterWordwrap("para1\n\npara2 words here", []any{int64(8)})
 		require.NoError(t, err)
 		assert.Contains(t, got, "\n\n")
 
-		got, err = filterWordwrap("", []interface{}{int64(5)})
+		got, err = filterWordwrap("", []any{int64(5)})
 		require.NoError(t, err)
 		assert.Equal(t, "", got)
 
-		got, err = filterWordwrap("   ", []interface{}{int64(5)})
+		got, err = filterWordwrap("   ", []any{int64(5)})
 		require.NoError(t, err)
 		assert.Equal(t, "", got)
 
-		got, err = filterWordwrap("aaaaaa", []interface{}{int64(3), true})
+		got, err = filterWordwrap("aaaaaa", []any{int64(3), true})
 		require.NoError(t, err)
 		assert.Equal(t, "aaa\naaa", got)
 
 		// normal word then a long word that must be broken (flushes current line)
-		got, err = filterWordwrap("hi verylongword", []interface{}{int64(5), true})
+		got, err = filterWordwrap("hi verylongword", []any{int64(5), true})
 		require.NoError(t, err)
 		assert.Equal(t, "hi\nveryl\nongwo\nrd", got)
 	})
@@ -1703,8 +1703,8 @@ func TestFilterStringEdges(t *testing.T) {
 
 func BenchmarkFilterChain(b *testing.B) {
 	source := `{{ words | sort | unique | join(', ') | upper }}`
-	ctx := map[string]interface{}{
-		"words": []interface{}{"banana", "apple", "cherry", "apple", "banana", "date"},
+	ctx := map[string]any{
+		"words": []any{"banana", "apple", "cherry", "apple", "banana", "date"},
 	}
 
 	b.ReportAllocs()
@@ -1716,8 +1716,8 @@ func BenchmarkFilterChain(b *testing.B) {
 }
 
 func BenchmarkFilterMap(b *testing.B) {
-	value := []interface{}{"alpha", "beta", "gamma", "delta", "epsilon"}
-	args := []interface{}{"upper"}
+	value := []any{"alpha", "beta", "gamma", "delta", "epsilon"}
+	args := []any{"upper"}
 
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
@@ -1748,7 +1748,7 @@ func FuzzFilters(f *testing.F) {
 	f.Fuzz(func(_ *testing.T, s string, n int) {
 		// String filters that perform index/width arithmetic must never panic
 		// on arbitrary input or widths (including negative and oversized).
-		width := []interface{}{int64(n)}
+		width := []any{int64(n)}
 		_, _ = filterTruncate(s, width)
 		_, _ = filterCenter(s, width)
 		_, _ = filterIndent(s, width)

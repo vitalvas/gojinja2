@@ -4,7 +4,7 @@ import (
 	"reflect"
 )
 
-type TestFunc func(value interface{}, args []interface{}) (bool, error)
+type TestFunc func(value any, args []any) (bool, error)
 
 var builtinTests = map[string]TestFunc{
 	"defined":     testDefined,
@@ -25,34 +25,34 @@ var builtinTests = map[string]TestFunc{
 	"lower":       testLower,
 }
 
-func testDefined(value interface{}, _ []interface{}) (bool, error) {
+func testDefined(value any, _ []any) (bool, error) {
 	return !isNil(value), nil
 }
 
-func testUndefined(value interface{}, _ []interface{}) (bool, error) {
+func testUndefined(value any, _ []any) (bool, error) {
 	return isNil(value), nil
 }
 
-func testNone(value interface{}, _ []interface{}) (bool, error) {
+func testNone(value any, _ []any) (bool, error) {
 	return isNil(value), nil
 }
 
-func testBoolean(value interface{}, _ []interface{}) (bool, error) {
+func testBoolean(value any, _ []any) (bool, error) {
 	_, ok := value.(bool)
 	return ok, nil
 }
 
-func testTrue(value interface{}, _ []interface{}) (bool, error) {
+func testTrue(value any, _ []any) (bool, error) {
 	v, ok := value.(bool)
 	return ok && v, nil
 }
 
-func testFalse(value interface{}, _ []interface{}) (bool, error) {
+func testFalse(value any, _ []any) (bool, error) {
 	v, ok := value.(bool)
 	return ok && !v, nil
 }
 
-func testOdd(value interface{}, _ []interface{}) (bool, error) {
+func testOdd(value any, _ []any) (bool, error) {
 	switch v := value.(type) {
 	case int64:
 		return v%2 != 0, nil
@@ -75,7 +75,7 @@ func testOdd(value interface{}, _ []interface{}) (bool, error) {
 	}
 }
 
-func testEven(value interface{}, _ []interface{}) (bool, error) {
+func testEven(value any, _ []any) (bool, error) {
 	switch v := value.(type) {
 	case int64:
 		return v%2 == 0, nil
@@ -98,7 +98,7 @@ func testEven(value interface{}, _ []interface{}) (bool, error) {
 	}
 }
 
-func testDivisibleBy(value interface{}, args []interface{}) (bool, error) {
+func testDivisibleBy(value any, args []any) (bool, error) {
 	if len(args) == 0 {
 		return false, nil
 	}
@@ -154,7 +154,7 @@ func testDivisibleBy(value interface{}, args []interface{}) (bool, error) {
 	return num%divisor == 0, nil
 }
 
-func testIterable(value interface{}, _ []interface{}) (bool, error) {
+func testIterable(value any, _ []any) (bool, error) {
 	v := reflect.ValueOf(value)
 	switch v.Kind() {
 	case reflect.Array, reflect.Slice, reflect.Map, reflect.String:
@@ -164,7 +164,7 @@ func testIterable(value interface{}, _ []interface{}) (bool, error) {
 	}
 }
 
-func testNumber(value interface{}, _ []interface{}) (bool, error) {
+func testNumber(value any, _ []any) (bool, error) {
 	switch value.(type) {
 	case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64, float32, float64:
 		return true, nil
@@ -173,17 +173,17 @@ func testNumber(value interface{}, _ []interface{}) (bool, error) {
 	}
 }
 
-func testString(value interface{}, _ []interface{}) (bool, error) {
+func testString(value any, _ []any) (bool, error) {
 	_, ok := value.(string)
 	return ok, nil
 }
 
-func testMapping(value interface{}, _ []interface{}) (bool, error) {
+func testMapping(value any, _ []any) (bool, error) {
 	v := reflect.ValueOf(value)
 	return v.Kind() == reflect.Map, nil
 }
 
-func testSequence(value interface{}, _ []interface{}) (bool, error) {
+func testSequence(value any, _ []any) (bool, error) {
 	v := reflect.ValueOf(value)
 	switch v.Kind() {
 	case reflect.Array, reflect.Slice, reflect.String:
@@ -193,7 +193,7 @@ func testSequence(value interface{}, _ []interface{}) (bool, error) {
 	}
 }
 
-func testUpper(value interface{}, _ []interface{}) (bool, error) {
+func testUpper(value any, _ []any) (bool, error) {
 	s, ok := value.(string)
 	if !ok {
 		return false, nil
@@ -213,7 +213,7 @@ func testUpper(value interface{}, _ []interface{}) (bool, error) {
 	return hasLetter, nil
 }
 
-func testLower(value interface{}, _ []interface{}) (bool, error) {
+func testLower(value any, _ []any) (bool, error) {
 	s, ok := value.(string)
 	if !ok {
 		return false, nil

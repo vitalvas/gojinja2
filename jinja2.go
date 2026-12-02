@@ -129,7 +129,7 @@ func (e *Environment) FromString(source string) (*Template, error) {
 	}, nil
 }
 
-func (t *Template) Render(context map[string]interface{}) (string, error) {
+func (t *Template) Render(context map[string]any) (string, error) {
 	ast, err := t.compile()
 	if err != nil {
 		return "", err
@@ -183,7 +183,7 @@ func (t *Template) compile() (*ASTTemplate, error) {
 	return ast, nil
 }
 
-func RenderString(source string, context map[string]interface{}) (string, error) {
+func RenderString(source string, context map[string]any) (string, error) {
 	env := NewEnvironment(nil)
 	tmpl, err := env.FromString(source)
 	if err != nil {

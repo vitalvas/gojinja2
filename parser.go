@@ -624,7 +624,7 @@ func (p *Parser) parsePrimary() (Expression, error) {
 
 	case TokenLBracket:
 		p.advance()
-		var items []interface{}
+		var items []any
 		for p.current().Type != TokenRBracket {
 			expr, err := p.parseExpression()
 			if err != nil {

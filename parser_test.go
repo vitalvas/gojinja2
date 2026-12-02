@@ -11,7 +11,7 @@ func TestParser(t *testing.T) {
 	tests := []struct {
 		name     string
 		template string
-		context  map[string]interface{}
+		context  map[string]any
 		expected string
 	}{
 		{
@@ -29,19 +29,19 @@ func TestParser(t *testing.T) {
 		{
 			name:     "function call with multiple args",
 			template: "{{ text | replace('a', 'b') }}",
-			context:  map[string]interface{}{"text": "banana"},
+			context:  map[string]any{"text": "banana"},
 			expected: "bbnbnb",
 		},
 		{
 			name:     "chained filters",
 			template: "{{ items | reverse | join(',') }}",
-			context:  map[string]interface{}{"items": []interface{}{"a", "b", "c"}},
+			context:  map[string]any{"items": []any{"a", "b", "c"}},
 			expected: "c,b,a",
 		},
 		{
 			name:     "filter with parentheses",
 			template: "{{ items | join(', ') }}",
-			context:  map[string]interface{}{"items": []interface{}{"a", "b"}},
+			context:  map[string]any{"items": []any{"a", "b"}},
 			expected: "a, b",
 		},
 	}
@@ -265,27 +265,27 @@ func TestParserSuccessPaths(t *testing.T) {
 	tests := []struct {
 		name     string
 		template string
-		context  map[string]interface{}
+		context  map[string]any
 		expected string
 	}{
 		{
 			name:     "full if elif elif else chain",
 			template: "{% if a %}A{% elif b %}B{% elif c %}C{% else %}D{% endif %}",
-			context:  map[string]interface{}{"a": false, "b": false, "c": true},
+			context:  map[string]any{"a": false, "b": false, "c": true},
 			expected: "C",
 		},
 		{
 			name:     "if else taken",
 			template: "{% if a %}A{% else %}D{% endif %}",
-			context:  map[string]interface{}{"a": false},
+			context:  map[string]any{"a": false},
 			expected: "D",
 		},
 		{
 			name:     "for tuple unpacking",
 			template: "{% for k, v in pairs %}{{ k }}={{ v }};{% endfor %}",
-			context: map[string]interface{}{
-				"pairs": []interface{}{
-					[]interface{}{"x", 1},
+			context: map[string]any{
+				"pairs": []any{
+					[]any{"x", 1},
 				},
 			},
 			expected: "x=1;",
@@ -293,9 +293,9 @@ func TestParserSuccessPaths(t *testing.T) {
 		{
 			name:     "nested attribute access",
 			template: "{{ a.b.c }}",
-			context: map[string]interface{}{
-				"a": map[string]interface{}{
-					"b": map[string]interface{}{"c": 7},
+			context: map[string]any{
+				"a": map[string]any{
+					"b": map[string]any{"c": 7},
 				},
 			},
 			expected: "7",
@@ -303,8 +303,8 @@ func TestParserSuccessPaths(t *testing.T) {
 		{
 			name:     "nested index access",
 			template: "{{ a[0][1] }}",
-			context: map[string]interface{}{
-				"a": []interface{}{[]interface{}{"x", "y"}},
+			context: map[string]any{
+				"a": []any{[]any{"x", "y"}},
 			},
 			expected: "y",
 		},
@@ -323,13 +323,13 @@ func TestParserSuccessPaths(t *testing.T) {
 		{
 			name:     "test with multiple arguments",
 			template: "{% if n is divisibleby(2) %}even{% endif %}",
-			context:  map[string]interface{}{"n": 4},
+			context:  map[string]any{"n": 4},
 			expected: "even",
 		},
 		{
 			name:     "filter with multiple arguments",
 			template: "{{ text | replace('a', 'b') }}",
-			context:  map[string]interface{}{"text": "banana"},
+			context:  map[string]any{"text": "banana"},
 			expected: "bbnbnb",
 		},
 	}
