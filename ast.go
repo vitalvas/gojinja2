@@ -87,6 +87,13 @@ type LiteralExpr struct {
 func (*LiteralExpr) node()       {}
 func (*LiteralExpr) expression() {}
 
+type ListExpr struct {
+	Items []Expression
+}
+
+func (*ListExpr) node()       {}
+func (*ListExpr) expression() {}
+
 type BinaryExpr struct {
 	Left     Expression
 	Operator string
@@ -95,6 +102,19 @@ type BinaryExpr struct {
 
 func (*BinaryExpr) node()       {}
 func (*BinaryExpr) expression() {}
+
+type ComparisonExpr struct {
+	Left  Expression
+	Steps []ComparisonStep
+}
+
+type ComparisonStep struct {
+	Operator string
+	Right    Expression
+}
+
+func (*ComparisonExpr) node()       {}
+func (*ComparisonExpr) expression() {}
 
 type UnaryExpr struct {
 	Operator string

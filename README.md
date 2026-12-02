@@ -48,7 +48,7 @@ Comparison with Python's Jinja2 v3.1 template engine:
 ### Implementation Status
 
 **Production Ready:**
-- Core template rendering with 100% Jinja2 behavioral compatibility
+- Jinja2-style template rendering for the features listed above
 - Variables and expressions
 - Control flow (for, if, elif, else, set)
 - Tuple unpacking in for loops
@@ -65,7 +65,7 @@ Comparison with Python's Jinja2 v3.1 template engine:
 - Auto-escaping
 - Line statements
 
-This implementation focuses on the most commonly used Jinja2 features, providing clean, efficient, and fully compatible template rendering for Go applications.
+This implementation focuses on the most commonly used Jinja2 features, with Go values and functions available in the rendering context.
 
 ## Installation
 
@@ -338,6 +338,8 @@ env := gojinja2.NewEnvironment(loader)
 tmpl, err := env.GetTemplate("base.html")
 ```
 
+Template names passed to the filesystem loader resolve inside its search directory. Absolute names and paths that escape the directory, including through symbolic links, return an error.
+
 ### Template Inclusion
 
 ```jinja2
@@ -347,6 +349,10 @@ tmpl, err := env.GetTemplate("base.html")
 </main>
 {% include "footer.html" %}
 ```
+
+An included template inherits the current values, filters, tests, and delimiters. Assignments inside the include are local to it. A render can nest up to 256 includes.
+
+A compiled template can be rendered concurrently. Each render has its own top-level variable bindings. The application retains ownership of nested context values and custom Go functions shared between renders.
 
 ## Type Handling
 

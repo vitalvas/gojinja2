@@ -2,6 +2,7 @@ package gojinja2
 
 import (
 	"reflect"
+	"unicode"
 )
 
 type TestFunc func(value any, args []any) (bool, error)
@@ -203,10 +204,10 @@ func testUpper(value any, _ []any) (bool, error) {
 	}
 	hasLetter := false
 	for _, r := range s {
-		if r >= 'a' && r <= 'z' {
+		if unicode.IsLower(r) || unicode.IsTitle(r) {
 			return false, nil
 		}
-		if r >= 'A' && r <= 'Z' {
+		if unicode.IsUpper(r) {
 			hasLetter = true
 		}
 	}
@@ -223,10 +224,10 @@ func testLower(value any, _ []any) (bool, error) {
 	}
 	hasLetter := false
 	for _, r := range s {
-		if r >= 'A' && r <= 'Z' {
+		if unicode.IsUpper(r) || unicode.IsTitle(r) {
 			return false, nil
 		}
-		if r >= 'a' && r <= 'z' {
+		if unicode.IsLower(r) {
 			hasLetter = true
 		}
 	}

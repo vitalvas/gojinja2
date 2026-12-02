@@ -1,22 +1,22 @@
 package gojinja2
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
+	"math"
 	"reflect"
 	"strings"
 )
 
 type Evaluator struct {
-	context    map[string]any
-	loader     TemplateLoader
-	filters    map[string]FilterFunc
-	tests      map[string]TestFunc
-	autoEscape bool
-	// ownFilters/ownTests track whether filters/tests are a private copy
-	// (true) or the shared global default (false), enabling copy-on-write.
-	ownFilters bool
-	ownTests   bool
+	context      map[string]any
+	loader       TemplateLoader
+	filters      map[string]FilterFunc
+	tests        map[string]TestFunc
+	delimiters   Delimiters
+	includeDepth int
+	ownRegistry  bool
 }
 
 func NewEvaluator(loader TemplateLoader) *Evaluator {
@@ -27,7 +27,7 @@ func NewEvaluator(loader TemplateLoader) *Evaluator {
 		loader:     loader,
 		filters:    builtinFilters,
 		tests:      builtinTests,
-		autoEscape: false,
+		delimiters: defaultDelimiters,
 	}
 }
 
@@ -35,31 +35,29 @@ func (e *Evaluator) SetContext(ctx map[string]any) {
 	e.context = ctx
 }
 
-func (e *Evaluator) AddFilter(name string, fn FilterFunc) {
-	// Copy-on-write: NewEvaluator shares the global builtinFilters map, so clone
-	// it before the first custom filter to avoid mutating the shared default.
-	if e.filters == nil || !e.ownFilters {
-		e.filters = maps.Clone(e.filters)
-		if e.filters == nil {
-			e.filters = make(map[string]FilterFunc)
-		}
-		e.ownFilters = true
+// A private registry lets collection filters resolve this evaluator's overrides.
+func (e *Evaluator) ensurePrivateRegistry() {
+	if !e.ownRegistry {
+		e.tests = maps.Clone(builtinTests)
+		e.filters = newFilterRegistry(e.tests)
+		e.ownRegistry = true
 	}
+}
+
+func (e *Evaluator) AddFilter(name string, fn FilterFunc) {
+	e.ensurePrivateRegistry()
 	e.filters[name] = fn
 }
 
 func (e *Evaluator) AddTest(name string, fn TestFunc) {
-	if e.tests == nil || !e.ownTests {
-		e.tests = maps.Clone(e.tests)
-		if e.tests == nil {
-			e.tests = make(map[string]TestFunc)
-		}
-		e.ownTests = true
-	}
+	e.ensurePrivateRegistry()
 	e.tests[name] = fn
 }
 
 func (e *Evaluator) Eval(template *ASTTemplate) (string, error) {
+	if template == nil {
+		return "", fmt.Errorf("nil template")
+	}
 	var buf strings.Builder
 	buf.Grow(256)
 	if err := e.evalNodes(&buf, template.Nodes); err != nil {
@@ -117,7 +115,7 @@ func (e *Evaluator) evalFor(buf *strings.Builder, node *ForNode) error {
 		return err
 	}
 
-	v := reflect.ValueOf(iterable)
+	v := sequenceValue(iterable)
 	if v.Kind() != reflect.Slice && v.Kind() != reflect.Array && v.Kind() != reflect.Map {
 		return fmt.Errorf("for loop requires iterable, got %T", iterable)
 	}
@@ -133,6 +131,16 @@ func (e *Evaluator) evalFor(buf *strings.Builder, node *ForNode) error {
 		oldValues[i], hadValue[i] = e.context[varName]
 	}
 
+	defer func() {
+		// Restore old values
+		for i, varName := range node.Variables {
+			if hadValue[i] {
+				e.context[varName] = oldValues[i]
+			} else {
+				delete(e.context, varName)
+			}
+		}
+	}()
 	// Helper function to unpack value into variables
 	unpackValue := func(value any) error {
 		if len(node.Variables) == 1 {
@@ -142,7 +150,7 @@ func (e *Evaluator) evalFor(buf *strings.Builder, node *ForNode) error {
 		}
 
 		// Multiple variables: unpack tuple/array
-		vVal := reflect.ValueOf(value)
+		vVal := sequenceValue(value)
 		switch vVal.Kind() {
 		case reflect.Slice, reflect.Array:
 			if vVal.Len() != len(node.Variables) {
@@ -174,15 +182,6 @@ func (e *Evaluator) evalFor(buf *strings.Builder, node *ForNode) error {
 			if err := e.evalNodes(buf, node.Body); err != nil {
 				return err
 			}
-		}
-	}
-
-	// Restore old values
-	for i, varName := range node.Variables {
-		if hadValue[i] {
-			e.context[varName] = oldValues[i]
-		} else {
-			delete(e.context, varName)
 		}
 	}
 
@@ -248,19 +247,18 @@ func (e *Evaluator) evalInclude(buf *strings.Builder, node *IncludeNode) error {
 		return fmt.Errorf("failed to load template %s: %w", name, err)
 	}
 
-	lex := NewLexer(source)
-	tokens, err := lex.Tokenize()
-	if err != nil {
-		return fmt.Errorf("lexer error in included template %s: %w", name, err)
+	const maxIncludeDepth = 256
+	if e.includeDepth >= maxIncludeDepth {
+		return fmt.Errorf("maximum include depth %d reached in %s", maxIncludeDepth, name)
 	}
-
-	p := NewParser(tokens)
-	ast, err := p.Parse()
+	ast, err := parseTemplate(fmt.Sprintf("included template %s", name), source, e.delimiters)
 	if err != nil {
-		return fmt.Errorf("parser error in included template %s: %w", name, err)
+		return err
 	}
-
-	if err := e.evalNodes(buf, ast.Nodes); err != nil {
+	child := *e
+	child.includeDepth++
+	child.context = maps.Clone(e.context)
+	if err := child.evalNodes(buf, ast.Nodes); err != nil {
 		return fmt.Errorf("evaluation error in included template %s: %w", name, err)
 	}
 
@@ -272,11 +270,17 @@ func (e *Evaluator) evalExpression(expr Expression) (any, error) {
 	case *LiteralExpr:
 		return node.Value, nil
 
+	case *ListExpr:
+		return e.evalArgs(node.Items)
+
 	case *IdentifierExpr:
 		if value, ok := e.context[node.Name]; ok {
 			return value, nil
 		}
 		return nil, nil
+
+	case *ComparisonExpr:
+		return e.evalComparison(node)
 
 	case *BinaryExpr:
 		return e.evalBinary(node)
@@ -310,22 +314,52 @@ func (e *Evaluator) evalBinary(node *BinaryExpr) (any, error) {
 		return nil, err
 	}
 
+	switch node.Operator {
+	case "and":
+		if !e.isTruthy(left) {
+			return left, nil
+		}
+		return e.evalExpression(node.Right)
+	case "or":
+		if e.isTruthy(left) {
+			return left, nil
+		}
+		return e.evalExpression(node.Right)
+	}
 	right, err := e.evalExpression(node.Right)
 	if err != nil {
 		return nil, err
 	}
 
 	switch node.Operator {
-	case "+":
-		return e.add(left, right)
-	case "-":
-		return e.subtract(left, right)
-	case "*":
-		return e.multiply(left, right)
-	case "/":
-		return e.divide(left, right)
-	case "%":
-		return e.modulo(left, right)
+	case "+", "-", "*", "/", "%":
+		return arithmetic(node.Operator, left, right)
+	default:
+		return e.compare(node.Operator, left, right)
+	}
+}
+
+func (e *Evaluator) evalComparison(node *ComparisonExpr) (bool, error) {
+	left, err := e.evalExpression(node.Left)
+	if err != nil {
+		return false, err
+	}
+	for _, step := range node.Steps {
+		right, err := e.evalExpression(step.Right)
+		if err != nil {
+			return false, err
+		}
+		ok, err := e.compare(step.Operator, left, right)
+		if err != nil || !ok {
+			return false, err
+		}
+		left = right
+	}
+	return true, nil
+}
+
+func (e *Evaluator) compare(op string, left, right any) (bool, error) {
+	switch op {
 	case "==":
 		return e.equal(left, right), nil
 	case "!=":
@@ -338,14 +372,12 @@ func (e *Evaluator) evalBinary(node *BinaryExpr) (any, error) {
 		return e.less(right, left), nil
 	case ">=":
 		return e.equal(left, right) || e.less(right, left), nil
-	case "and":
-		return e.isTruthy(left) && e.isTruthy(right), nil
-	case "or":
-		return e.isTruthy(left) || e.isTruthy(right), nil
+	case "not in":
+		return !e.contains(right, left), nil
 	case "in":
 		return e.contains(right, left), nil
 	default:
-		return nil, fmt.Errorf("unknown operator: %s", node.Operator)
+		return false, fmt.Errorf("unknown operator: %s", op)
 	}
 }
 
@@ -356,6 +388,28 @@ func (e *Evaluator) evalUnary(node *UnaryExpr) (any, error) {
 	}
 
 	switch node.Operator {
+	case "+", "-":
+		switch n := operand.(type) {
+		case int:
+			if node.Operator == "-" {
+				return -n, nil
+			}
+		case int64:
+			if node.Operator == "-" {
+				return -n, nil
+			}
+		case float32:
+			if node.Operator == "-" {
+				return -n, nil
+			}
+		case float64:
+			if node.Operator == "-" {
+				return -n, nil
+			}
+		default:
+			return nil, fmt.Errorf("unary %s requires a number, got %T", node.Operator, operand)
+		}
+		return operand, nil
 	case "not":
 		return !e.isTruthy(operand), nil
 	default:
@@ -369,28 +423,7 @@ func (e *Evaluator) evalAttribute(node *AttributeExpr) (any, error) {
 		return nil, err
 	}
 
-	if obj == nil {
-		return nil, nil
-	}
-
-	// Fast path for the common map type: avoids reflection entirely.
-	if m, ok := obj.(map[string]any); ok {
-		return m[node.Attribute], nil
-	}
-
-	v := reflect.ValueOf(obj)
-	if v.Kind() == reflect.Map {
-		return mapIndex(v, node.Attribute), nil
-	}
-
-	if v.Kind() == reflect.Struct {
-		field := v.FieldByName(node.Attribute)
-		if field.IsValid() {
-			return field.Interface(), nil
-		}
-	}
-
-	return nil, nil
+	return getAttr(obj, node.Attribute), nil
 }
 
 func (e *Evaluator) evalIndex(node *IndexExpr) (any, error) {
@@ -408,24 +441,14 @@ func (e *Evaluator) evalIndex(node *IndexExpr) (any, error) {
 		return nil, nil
 	}
 
-	// Fast paths for the common concrete types: avoid reflection.
-	switch o := obj.(type) {
-	case map[string]any:
+	// Avoid reflection for string-keyed template objects.
+	if o, ok := obj.(map[string]any); ok {
 		if key, ok := index.(string); ok {
 			return o[key], nil
 		}
-	case []any:
-		idx, ok := toIndex(index)
-		if !ok {
-			return nil, fmt.Errorf("index must be integer")
-		}
-		if idx < 0 || idx >= len(o) {
-			return nil, fmt.Errorf("index out of range")
-		}
-		return o[idx], nil
 	}
 
-	v := reflect.ValueOf(obj)
+	v := sequenceValue(obj)
 
 	switch v.Kind() {
 	case reflect.Map:
@@ -435,6 +458,9 @@ func (e *Evaluator) evalIndex(node *IndexExpr) (any, error) {
 		idx, ok := toIndex(index)
 		if !ok {
 			return nil, fmt.Errorf("index must be integer")
+		}
+		if idx < 0 {
+			idx += v.Len()
 		}
 		if idx < 0 || idx >= v.Len() {
 			return nil, fmt.Errorf("index out of range")
@@ -450,7 +476,7 @@ func (e *Evaluator) evalIndex(node *IndexExpr) (any, error) {
 func toIndex(index any) (int, bool) {
 	switch i := index.(type) {
 	case int64:
-		return int(i), true
+		return int(i), int64(int(i)) == i
 	case int:
 		return i, true
 	default:
@@ -463,7 +489,7 @@ func toIndex(index any) (int, bool) {
 // type avoids a panic from reflect.Value.MapIndex on a type mismatch.
 func mapIndex(v reflect.Value, key any) any {
 	k := reflect.ValueOf(key)
-	if !k.IsValid() || !k.Type().AssignableTo(v.Type().Key()) {
+	if !k.IsValid() || !k.Type().AssignableTo(v.Type().Key()) || !k.Comparable() {
 		return nil
 	}
 	value := v.MapIndex(k)
@@ -480,7 +506,7 @@ func (e *Evaluator) evalFilter(node *FilterExpr) (any, error) {
 	}
 
 	filterFn, ok := e.filters[node.FilterName]
-	if !ok {
+	if !ok || filterFn == nil {
 		return nil, fmt.Errorf("unknown filter: %s", node.FilterName)
 	}
 
@@ -518,7 +544,7 @@ func (e *Evaluator) evalTest(node *TestExpr) (any, error) {
 	}
 
 	testFn, ok := e.tests[node.TestName]
-	if !ok {
+	if !ok || testFn == nil {
 		return nil, fmt.Errorf("unknown test: %s", node.TestName)
 	}
 
@@ -545,20 +571,67 @@ func (e *Evaluator) evalCall(node *CallExpr) (any, error) {
 	}
 
 	fn := reflect.ValueOf(callee)
-	if fn.Kind() != reflect.Func {
+	if fn.Kind() != reflect.Func || fn.IsNil() {
 		return nil, fmt.Errorf("cannot call non-function")
 	}
 
-	args := make([]reflect.Value, 0, len(node.Arguments))
-	for _, arg := range node.Arguments {
+	sig := fn.Type()
+	fixed := sig.NumIn()
+	if sig.IsVariadic() {
+		fixed--
+	}
+	n := len(node.Arguments)
+	if n < fixed || (!sig.IsVariadic() && n != fixed) {
+		return nil, fmt.Errorf("wrong number of arguments for %s: got %d", sig, n)
+	}
+
+	args := make([]reflect.Value, n)
+	for i, arg := range node.Arguments {
 		argValue, err := e.evalExpression(arg)
 		if err != nil {
 			return nil, err
 		}
-		args = append(args, reflect.ValueOf(argValue))
+		var want reflect.Type
+		if i < fixed {
+			want = sig.In(i)
+		} else {
+			want = sig.In(fixed).Elem()
+		}
+		v := reflect.ValueOf(argValue)
+		if !v.IsValid() {
+			switch want.Kind() {
+			case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
+				v = reflect.Zero(want)
+			}
+		}
+		// Template integer literals have type int64. Let Go integer parameters
+		// accept them when the value fits without truncation or a sign change.
+		if n, ok := integerValue(argValue); ok && !v.Type().AssignableTo(want) {
+			switch want.Kind() {
+			case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+				if !reflect.Zero(want).OverflowInt(n) {
+					v = v.Convert(want)
+				}
+			case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+				if n >= 0 && !reflect.Zero(want).OverflowUint(uint64(n)) {
+					v = v.Convert(want)
+				}
+			}
+		}
+		if !v.IsValid() || !v.Type().AssignableTo(want) {
+			return nil, fmt.Errorf("argument %d has type %T, expected %s", i+1, argValue, want)
+		}
+		args[i] = v
+	}
+	results := fn.Call(args)
+	if len(results) > 0 && sig.Out(len(results)-1) == reflect.TypeFor[error]() {
+		last := results[len(results)-1]
+		if !last.IsNil() {
+			return nil, last.Interface().(error)
+		}
+		results = results[:len(results)-1]
 	}
 
-	results := fn.Call(args)
 	if len(results) == 0 {
 		return nil, nil
 	}
@@ -566,183 +639,126 @@ func (e *Evaluator) evalCall(node *CallExpr) (any, error) {
 	return results[0].Interface(), nil
 }
 
-func (e *Evaluator) add(left, right any) (any, error) {
-	switch l := left.(type) {
-	case int64:
-		if r, ok := right.(int64); ok {
-			return l + r, nil
-		}
-		if r, ok := right.(int); ok {
-			return l + int64(r), nil
-		}
-	case float64:
-		if r, ok := right.(float64); ok {
-			return l + r, nil
-		}
-	case string:
-		if r, ok := right.(string); ok {
-			return l + r, nil
-		}
+func integerValue(value any) (int64, bool) {
+	switch n := value.(type) {
 	case int:
-		if r, ok := right.(int); ok {
-			return l + r, nil
-		}
-		if r, ok := right.(int64); ok {
-			return int64(l) + r, nil
-		}
+		return int64(n), true
+	case int64:
+		return n, true
 	}
-	return nil, fmt.Errorf("cannot add %T and %T", left, right)
+	return 0, false
 }
 
-func (e *Evaluator) subtract(left, right any) (any, error) {
-	switch l := left.(type) {
-	case int64:
-		if r, ok := right.(int64); ok {
-			return l - r, nil
-		}
-		if r, ok := right.(int); ok {
-			return l - int64(r), nil
-		}
-	case float64:
-		if r, ok := right.(float64); ok {
-			return l - r, nil
-		}
-	case int:
-		if r, ok := right.(int); ok {
-			return l - r, nil
-		}
-		if r, ok := right.(int64); ok {
-			return int64(l) - r, nil
+func arithmetic(op string, left, right any) (any, error) {
+	if op == "+" {
+		a, okA := left.(string)
+		b, okB := right.(string)
+		if okA && okB {
+			return a + b, nil
 		}
 	}
-	return nil, fmt.Errorf("cannot subtract %T and %T", left, right)
+	a, okA := integerValue(left)
+	b, okB := integerValue(right)
+	if okA && okB && op != "/" {
+		var result int64
+		switch op {
+		case "+":
+			result = a + b
+		case "-":
+			result = a - b
+		case "*":
+			result = a * b
+		case "%":
+			if b == 0 {
+				return nil, fmt.Errorf("modulo by zero")
+			}
+			result = a % b
+			if result != 0 && (result < 0) != (b < 0) {
+				result += b
+			}
+		}
+		_, intLeft := left.(int)
+		_, intRight := right.(int)
+		if intLeft && intRight {
+			return int(result), nil
+		}
+		return result, nil
+	}
+	x, y := toFloat64(left), toFloat64(right)
+	if x == nil || y == nil {
+		return nil, fmt.Errorf("cannot apply %s to %T and %T", op, left, right)
+	}
+	switch op {
+	case "+":
+		return *x + *y, nil
+	case "-":
+		return *x - *y, nil
+	case "*":
+		return *x * *y, nil
+	case "/":
+		if *y == 0 {
+			return nil, fmt.Errorf("division by zero")
+		}
+		return *x / *y, nil
+	default:
+		if *y == 0 {
+			return nil, fmt.Errorf("modulo by zero")
+		}
+		r := math.Mod(*x, *y)
+		if r != 0 && (r < 0) != (*y < 0) {
+			r += *y
+		}
+		return r, nil
+	}
 }
 
-func (e *Evaluator) multiply(left, right any) (any, error) {
-	switch l := left.(type) {
-	case int64:
-		if r, ok := right.(int64); ok {
-			return l * r, nil
-		}
-		if r, ok := right.(int); ok {
-			return l * int64(r), nil
-		}
-	case float64:
-		if r, ok := right.(float64); ok {
-			return l * r, nil
-		}
-	case int:
-		if r, ok := right.(int); ok {
-			return l * r, nil
-		}
-		if r, ok := right.(int64); ok {
-			return int64(l) * r, nil
-		}
+// Compare the integer before converting it to float, which can round away low bits.
+func compareIntFloat(i int64, f float64) int {
+	switch {
+	case f >= 1<<63:
+		return -1
+	case f < -1<<63:
+		return 1
 	}
-	return nil, fmt.Errorf("cannot multiply %T and %T", left, right)
+	if order := cmp.Compare(i, int64(f)); order != 0 {
+		return order
+	}
+	return cmp.Compare(float64(i), f)
 }
 
-func (e *Evaluator) divide(left, right any) (any, error) {
-	switch l := left.(type) {
-	case int64:
-		if r, ok := right.(int64); ok {
-			if r == 0 {
-				return nil, fmt.Errorf("division by zero")
-			}
-			return l / r, nil
-		}
-		if r, ok := right.(int); ok {
-			if r == 0 {
-				return nil, fmt.Errorf("division by zero")
-			}
-			return l / int64(r), nil
-		}
-	case float64:
-		if r, ok := right.(float64); ok {
-			if r == 0 {
-				return nil, fmt.Errorf("division by zero")
-			}
-			return l / r, nil
-		}
-	case int:
-		if r, ok := right.(int); ok {
-			if r == 0 {
-				return nil, fmt.Errorf("division by zero")
-			}
-			return l / r, nil
-		}
-		if r, ok := right.(int64); ok {
-			if r == 0 {
-				return nil, fmt.Errorf("division by zero")
-			}
-			return int64(l) / r, nil
-		}
+func compareNumbers(left, right any) (int, bool) {
+	a, isIntA := integerValue(left)
+	b, isIntB := integerValue(right)
+	if isIntA && isIntB {
+		return cmp.Compare(a, b), true
 	}
-	return nil, fmt.Errorf("cannot divide %T and %T", left, right)
-}
-
-func (e *Evaluator) modulo(left, right any) (any, error) {
-	switch l := left.(type) {
-	case int64:
-		if r, ok := right.(int64); ok {
-			if r == 0 {
-				return nil, fmt.Errorf("modulo by zero")
-			}
-			return l % r, nil
-		}
-		if r, ok := right.(int); ok {
-			if r == 0 {
-				return nil, fmt.Errorf("modulo by zero")
-			}
-			return l % int64(r), nil
-		}
-	case int:
-		if r, ok := right.(int); ok {
-			if r == 0 {
-				return nil, fmt.Errorf("modulo by zero")
-			}
-			return l % r, nil
-		}
-		if r, ok := right.(int64); ok {
-			if r == 0 {
-				return nil, fmt.Errorf("modulo by zero")
-			}
-			return int64(l) % r, nil
-		}
+	x, y := toFloat64(left), toFloat64(right)
+	if x == nil || y == nil || math.IsNaN(*x) || math.IsNaN(*y) {
+		return 0, false
 	}
-	return nil, fmt.Errorf("cannot modulo %T and %T", left, right)
+	if isIntA {
+		return compareIntFloat(a, *y), true
+	}
+	if isIntB {
+		return -compareIntFloat(b, *x), true
+	}
+	return cmp.Compare(*x, *y), true
 }
 
 func (e *Evaluator) equal(left, right any) bool {
+	if order, ok := compareNumbers(left, right); ok {
+		return order == 0
+	}
 	return reflect.DeepEqual(left, right)
 }
 
 func (e *Evaluator) less(left, right any) bool {
-	switch l := left.(type) {
-	case int64:
-		if r, ok := right.(int64); ok {
-			return l < r
-		}
-		if r, ok := right.(int); ok {
-			return l < int64(r)
-		}
-	case float64:
-		if r, ok := right.(float64); ok {
-			return l < r
-		}
-	case string:
-		if r, ok := right.(string); ok {
-			return l < r
-		}
-	case int:
-		if r, ok := right.(int); ok {
-			return l < r
-		}
-		if r, ok := right.(int64); ok {
-			return int64(l) < r
-		}
+	if order, ok := compareNumbers(left, right); ok {
+		return order < 0
 	}
-	return false
+	a, okA := left.(string)
+	b, okB := right.(string)
+	return okA && okB && a < b
 }
 
 func (e *Evaluator) contains(container, item any) bool {
@@ -756,7 +772,7 @@ func (e *Evaluator) contains(container, item any) bool {
 		}
 	case reflect.Map:
 		k := reflect.ValueOf(item)
-		if !k.IsValid() || !k.Type().AssignableTo(v.Type().Key()) {
+		if !k.IsValid() || !k.Type().AssignableTo(v.Type().Key()) || !k.Comparable() {
 			return false
 		}
 		return v.MapIndex(k).IsValid()
@@ -769,29 +785,7 @@ func (e *Evaluator) contains(container, item any) bool {
 }
 
 func (e *Evaluator) isTruthy(value any) bool {
-	if value == nil {
-		return false
-	}
-	switch v := value.(type) {
-	case bool:
-		return v
-	case int64:
-		return v != 0
-	case float64:
-		return v != 0
-	case string:
-		return v != ""
-	case int:
-		return v != 0
-	default:
-		val := reflect.ValueOf(value)
-		switch val.Kind() {
-		case reflect.Slice, reflect.Array, reflect.Map:
-			return val.Len() > 0
-		default:
-			return true
-		}
-	}
+	return !isEmpty(value)
 }
 
 func (e *Evaluator) stringify(value any) string {

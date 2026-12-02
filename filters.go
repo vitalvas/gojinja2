@@ -1,77 +1,75 @@
 package gojinja2
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"html"
-	"maps"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 type FilterFunc func(value any, args []any) (any, error)
 
-// mappableFilters holds every built-in filter that the "map" filter can apply to
-// individual elements. It deliberately excludes "map" itself: filterMap looks
-// filters up here, so including filterMap would create a static initialization
-// cycle (builtinFilters -> filterMap -> builtinFilters).
-var mappableFilters = map[string]FilterFunc{
-	"upper":       filterUpper,
-	"lower":       filterLower,
-	"capitalize":  filterCapitalize,
-	"title":       filterTitle,
-	"trim":        filterTrim,
-	"length":      filterLength,
-	"default":     filterDefault,
-	"join":        filterJoin,
-	"reverse":     filterReverse,
-	"first":       filterFirst,
-	"last":        filterLast,
-	"abs":         filterAbs,
-	"replace":     filterReplace,
-	"escape":      filterEscape,
-	"forceescape": filterForceEscape,
-	"safe":        filterSafe,
-	"int":         filterInt,
-	"float":       filterFloat,
-	"string":      filterString,
-	"list":        filterList,
-	"select":      filterSelect,
-	"reject":      filterReject,
-	"selectattr":  filterSelectAttr,
-	"rejectattr":  filterRejectAttr,
-	"format":      filterFormat,
-	"center":      filterCenter,
-	"indent":      filterIndent,
-	"wordcount":   filterWordcount,
-	"striptags":   filterStriptags,
-	"truncate":    filterTruncate,
-	"wordwrap":    filterWordwrap,
-	"sort":        filterSort,
-	"unique":      filterUnique,
-	"slice":       filterSlice,
-	"batch":       filterBatch,
-	"sum":         filterSum,
-	"min":         filterMin,
-	"max":         filterMax,
-	"groupby":     filterGroupby,
-	"dictsort":    filterDictsort,
-	"items":       filterItems,
-	"attr":        filterAttr,
-	"tojson":      filterToJSON,
-}
+var builtinFilters = newFilterRegistry(builtinTests)
 
-// builtinFilters is the full registry exposed to templates: every mappable
-// filter plus "map" itself. It is assembled by allBuiltinFilters so the package
-// can avoid a static initialization cycle (filterMap reads mappableFilters).
-var builtinFilters = allBuiltinFilters()
-
-func allBuiltinFilters() map[string]FilterFunc {
-	filters := maps.Clone(mappableFilters)
-	filters["map"] = filterMap
+func newFilterRegistry(tests map[string]TestFunc) map[string]FilterFunc {
+	filters := map[string]FilterFunc{
+		"d":           filterDefault,
+		"count":       filterLength,
+		"e":           filterEscape,
+		"upper":       filterUpper,
+		"lower":       filterLower,
+		"capitalize":  filterCapitalize,
+		"title":       filterTitle,
+		"trim":        filterTrim,
+		"length":      filterLength,
+		"default":     filterDefault,
+		"join":        filterJoin,
+		"reverse":     filterReverse,
+		"first":       filterFirst,
+		"last":        filterLast,
+		"abs":         filterAbs,
+		"replace":     filterReplace,
+		"escape":      filterEscape,
+		"forceescape": filterForceEscape,
+		"safe":        filterSafe,
+		"int":         filterInt,
+		"float":       filterFloat,
+		"string":      filterString,
+		"list":        filterList,
+		"select":      selectionFilter("select", tests),
+		"reject":      selectionFilter("reject", tests),
+		"selectattr":  selectionFilter("selectattr", tests),
+		"rejectattr":  selectionFilter("rejectattr", tests),
+		"format":      filterFormat,
+		"center":      filterCenter,
+		"indent":      filterIndent,
+		"wordcount":   filterWordcount,
+		"striptags":   filterStriptags,
+		"truncate":    filterTruncate,
+		"wordwrap":    filterWordwrap,
+		"sort":        filterSort,
+		"unique":      filterUnique,
+		"slice":       filterSlice,
+		"batch":       filterBatch,
+		"sum":         filterSum,
+		"min":         filterMin,
+		"max":         filterMax,
+		"groupby":     filterGroupby,
+		"dictsort":    filterDictsort,
+		"items":       filterItems,
+		"attr":        filterAttr,
+		"tojson":      filterToJSON,
+	}
+	filters["map"] = func(value any, args []any) (any, error) {
+		return mapSequence(value, args, filters)
+	}
 	return filters
 }
 
@@ -90,7 +88,8 @@ func filterCapitalize(value any, _ []any) (any, error) {
 	if len(s) == 0 {
 		return s, nil
 	}
-	return strings.ToUpper(s[:1]) + strings.ToLower(s[1:]), nil
+	r, n := utf8.DecodeRuneInString(s)
+	return string(unicode.ToTitle(r)) + strings.ToLower(s[n:]), nil
 }
 
 func filterTitle(value any, _ []any) (any, error) {
@@ -127,7 +126,7 @@ func filterLength(value any, _ []any) (any, error) {
 	v := reflect.ValueOf(value)
 	switch v.Kind() {
 	case reflect.String:
-		return int64(len(v.String())), nil
+		return int64(utf8.RuneCountInString(v.String())), nil
 	case reflect.Array, reflect.Slice, reflect.Map:
 		return int64(v.Len()), nil
 	default:
@@ -139,10 +138,22 @@ func filterDefault(value any, args []any) (any, error) {
 	if len(args) == 0 {
 		return nil, fmt.Errorf("default filter requires an argument")
 	}
-	if isNil(value) || isEmpty(value) {
+	useEmpty := true
+	if len(args) > 1 {
+		useEmpty, _ = args[1].(bool)
+	}
+	if isNil(value) || useEmpty && isEmpty(value) {
 		return args[0], nil
 	}
 	return value, nil
+}
+
+func sequenceValue(value any) reflect.Value {
+	v := reflect.ValueOf(value)
+	if v.Kind() == reflect.String {
+		return reflect.ValueOf(strings.Split(v.String(), ""))
+	}
+	return v
 }
 
 func filterJoin(value any, args []any) (any, error) {
@@ -151,7 +162,7 @@ func filterJoin(value any, args []any) (any, error) {
 	}
 	sep := toString(args[0])
 
-	v := reflect.ValueOf(value)
+	v := sequenceValue(value)
 	if v.Kind() != reflect.Slice && v.Kind() != reflect.Array {
 		return nil, fmt.Errorf("join filter: expected array or slice, got %T", value)
 	}
@@ -166,6 +177,11 @@ func filterJoin(value any, args []any) (any, error) {
 
 func filterReverse(value any, _ []any) (any, error) {
 	v := reflect.ValueOf(value)
+	if v.Kind() == reflect.String {
+		chars := []rune(v.String())
+		slices.Reverse(chars)
+		return string(chars), nil
+	}
 	if v.Kind() != reflect.Slice && v.Kind() != reflect.Array {
 		return nil, fmt.Errorf("reverse filter: expected array or slice, got %T", value)
 	}
@@ -180,7 +196,7 @@ func filterReverse(value any, _ []any) (any, error) {
 }
 
 func filterFirst(value any, _ []any) (any, error) {
-	v := reflect.ValueOf(value)
+	v := sequenceValue(value)
 	if v.Kind() != reflect.Slice && v.Kind() != reflect.Array {
 		return nil, fmt.Errorf("first filter: expected array or slice, got %T", value)
 	}
@@ -191,7 +207,7 @@ func filterFirst(value any, _ []any) (any, error) {
 }
 
 func filterLast(value any, _ []any) (any, error) {
-	v := reflect.ValueOf(value)
+	v := sequenceValue(value)
 	if v.Kind() != reflect.Slice && v.Kind() != reflect.Array {
 		return nil, fmt.Errorf("last filter: expected array or slice, got %T", value)
 	}
@@ -204,6 +220,11 @@ func filterLast(value any, _ []any) (any, error) {
 func filterAbs(value any, _ []any) (any, error) {
 	switch v := value.(type) {
 	case int64:
+		if v < 0 {
+			return -v, nil
+		}
+		return v, nil
+	case float32:
 		if v < 0 {
 			return -v, nil
 		}
@@ -253,12 +274,24 @@ func filterInt(value any, _ []any) (any, error) {
 	switch v := value.(type) {
 	case int64:
 		return v, nil
+	case float32:
+		return filterInt(float64(v), nil)
 	case float64:
+		if !(v >= -1<<63 && v < 1<<63) {
+			return nil, fmt.Errorf("int filter: %v is outside the integer range", v)
+		}
 		return int64(v), nil
 	case string:
-		var i int64
-		_, err := fmt.Sscanf(v, "%d", &i)
-		return i, err
+		text := strings.TrimSpace(v)
+		n, err := strconv.ParseInt(text, 10, 64)
+		if err == nil || !strings.ContainsAny(text, ".eE") {
+			return n, err
+		}
+		f, err := strconv.ParseFloat(text, 64)
+		if err != nil {
+			return nil, err
+		}
+		return filterInt(f, nil)
 	case int:
 		return int64(v), nil
 	default:
@@ -268,14 +301,14 @@ func filterInt(value any, _ []any) (any, error) {
 
 func filterFloat(value any, _ []any) (any, error) {
 	switch v := value.(type) {
+	case float32:
+		return float64(v), nil
 	case float64:
 		return v, nil
 	case int64:
 		return float64(v), nil
 	case string:
-		var f float64
-		_, err := fmt.Sscanf(v, "%f", &f)
-		return f, err
+		return strconv.ParseFloat(strings.TrimSpace(v), 64)
 	case int:
 		return float64(v), nil
 	default:
@@ -294,9 +327,9 @@ func filterList(value any, _ []any) (any, error) {
 		return value, nil
 	case reflect.String:
 		s := v.String()
-		result := make([]any, len(s))
-		for i, c := range s {
-			result[i] = string(c)
+		result := make([]any, 0, utf8.RuneCountInString(s))
+		for _, c := range s {
+			result = append(result, string(c))
 		}
 		return result, nil
 	default:
@@ -360,211 +393,71 @@ func isEmpty(value any) bool {
 	return false
 }
 
-func filterSelect(value any, args []any) (any, error) {
-	if len(args) == 0 {
-		return nil, fmt.Errorf("select filter requires a test name argument")
-	}
-
-	testName, ok := args[0].(string)
-	if !ok {
-		return nil, fmt.Errorf("select filter: test name must be a string")
-	}
-
-	v := reflect.ValueOf(value)
-	if v.Kind() != reflect.Slice && v.Kind() != reflect.Array {
-		return nil, fmt.Errorf("select filter: expected array or slice, got %T", value)
-	}
-
-	testFn, ok := builtinTests[testName]
-	if !ok {
-		return nil, fmt.Errorf("select filter: unknown test '%s'", testName)
-	}
-
-	var result []any
-	testArgs := args[1:]
-
-	for i := 0; i < v.Len(); i++ {
-		item := v.Index(i).Interface()
-		passes, err := testFn(item, testArgs)
-		if err != nil {
-			return nil, fmt.Errorf("select filter: test error: %w", err)
+func selectionFilter(name string, tests map[string]TestFunc) FilterFunc {
+	byAttr := strings.HasSuffix(name, "attr")
+	reject := strings.HasPrefix(name, "reject")
+	return func(value any, args []any) (any, error) {
+		var attr string
+		if len(args) == 0 {
+			return nil, fmt.Errorf("%s filter requires an argument", name)
 		}
-		if passes {
-			result = append(result, item)
+		if byAttr {
+			var ok bool
+			attr, ok = args[0].(string)
+			if !ok {
+				return nil, fmt.Errorf("%s filter: attribute must be a string", name)
+			}
+			args = args[1:]
 		}
-	}
-
-	return result, nil
-}
-
-func filterReject(value any, args []any) (any, error) {
-	if len(args) == 0 {
-		return nil, fmt.Errorf("reject filter requires a test name argument")
-	}
-
-	testName, ok := args[0].(string)
-	if !ok {
-		return nil, fmt.Errorf("reject filter: test name must be a string")
-	}
-
-	v := reflect.ValueOf(value)
-	if v.Kind() != reflect.Slice && v.Kind() != reflect.Array {
-		return nil, fmt.Errorf("reject filter: expected array or slice, got %T", value)
-	}
-
-	testFn, ok := builtinTests[testName]
-	if !ok {
-		return nil, fmt.Errorf("reject filter: unknown test '%s'", testName)
-	}
-
-	var result []any
-	testArgs := args[1:]
-
-	for i := 0; i < v.Len(); i++ {
-		item := v.Index(i).Interface()
-		passes, err := testFn(item, testArgs)
-		if err != nil {
-			return nil, fmt.Errorf("reject filter: test error: %w", err)
+		var test TestFunc
+		if len(args) > 0 {
+			testName, ok := args[0].(string)
+			if !ok || tests[testName] == nil {
+				return nil, fmt.Errorf("%s filter: unknown test %v", name, args[0])
+			}
+			test = tests[testName]
+			args = args[1:]
 		}
-		if !passes {
-			result = append(result, item)
+		v := sequenceValue(value)
+		if v.Kind() != reflect.Array && v.Kind() != reflect.Slice {
+			return nil, fmt.Errorf("%s filter: expected array or slice, got %T", name, value)
 		}
-	}
-
-	return result, nil
-}
-
-func filterSelectAttr(value any, args []any) (any, error) {
-	if len(args) == 0 {
-		return nil, fmt.Errorf("selectattr filter requires an attribute name argument")
-	}
-
-	attrName, ok := args[0].(string)
-	if !ok {
-		return nil, fmt.Errorf("selectattr filter: attribute name must be a string")
-	}
-
-	v := reflect.ValueOf(value)
-	if v.Kind() != reflect.Slice && v.Kind() != reflect.Array {
-		return nil, fmt.Errorf("selectattr filter: expected array or slice, got %T", value)
-	}
-
-	var result []any
-
-	if len(args) == 1 {
-		// No test specified, select items where attribute is truthy
+		var result []any
 		for i := 0; i < v.Len(); i++ {
 			item := v.Index(i).Interface()
-			attrValue := getAttr(item, attrName)
-			if !isEmpty(attrValue) && !isNil(attrValue) {
+			subject := item
+			if byAttr {
+				subject = getAttr(item, attr)
+			}
+			keep := !isEmpty(subject)
+			if test != nil {
+				var err error
+				keep, err = test(subject, args)
+				if err != nil {
+					return nil, fmt.Errorf("%s filter: %w", name, err)
+				}
+			}
+			if keep != reject {
 				result = append(result, item)
 			}
 		}
 		return result, nil
 	}
-
-	// Test specified
-	testName, ok := args[1].(string)
-	if !ok {
-		return nil, fmt.Errorf("selectattr filter: test name must be a string")
-	}
-
-	testFn, ok := builtinTests[testName]
-	if !ok {
-		return nil, fmt.Errorf("selectattr filter: unknown test '%s'", testName)
-	}
-
-	testArgs := args[2:]
-
-	for i := 0; i < v.Len(); i++ {
-		item := v.Index(i).Interface()
-		attrValue := getAttr(item, attrName)
-
-		passes, err := testFn(attrValue, testArgs)
-		if err != nil {
-			return nil, fmt.Errorf("selectattr filter: test error: %w", err)
-		}
-		if passes {
-			result = append(result, item)
-		}
-	}
-
-	return result, nil
 }
 
-func filterRejectAttr(value any, args []any) (any, error) {
-	if len(args) == 0 {
-		return nil, fmt.Errorf("rejectattr filter requires an attribute name argument")
-	}
-
-	attrName, ok := args[0].(string)
-	if !ok {
-		return nil, fmt.Errorf("rejectattr filter: attribute name must be a string")
-	}
-
-	v := reflect.ValueOf(value)
-	if v.Kind() != reflect.Slice && v.Kind() != reflect.Array {
-		return nil, fmt.Errorf("rejectattr filter: expected array or slice, got %T", value)
-	}
-
-	var result []any
-
-	if len(args) == 1 {
-		// No test specified, reject items where attribute is truthy
-		for i := 0; i < v.Len(); i++ {
-			item := v.Index(i).Interface()
-			attrValue := getAttr(item, attrName)
-			if isEmpty(attrValue) || isNil(attrValue) {
-				result = append(result, item)
-			}
-		}
-		return result, nil
-	}
-
-	// Test specified
-	testName, ok := args[1].(string)
-	if !ok {
-		return nil, fmt.Errorf("rejectattr filter: test name must be a string")
-	}
-
-	testFn, ok := builtinTests[testName]
-	if !ok {
-		return nil, fmt.Errorf("rejectattr filter: unknown test '%s'", testName)
-	}
-
-	testArgs := args[2:]
-
-	for i := 0; i < v.Len(); i++ {
-		item := v.Index(i).Interface()
-		attrValue := getAttr(item, attrName)
-
-		passes, err := testFn(attrValue, testArgs)
-		if err != nil {
-			return nil, fmt.Errorf("rejectattr filter: test error: %w", err)
-		}
-		if !passes {
-			result = append(result, item)
-		}
-	}
-
-	return result, nil
-}
-
-func filterMap(value any, args []any) (any, error) {
+func mapSequence(value any, args []any, filters map[string]FilterFunc) (any, error) {
 	if len(args) == 0 {
 		return nil, fmt.Errorf("map filter requires at least one argument")
 	}
 
-	v := reflect.ValueOf(value)
+	v := sequenceValue(value)
 	if v.Kind() != reflect.Slice && v.Kind() != reflect.Array {
 		return nil, fmt.Errorf("map filter: expected array or slice, got %T", value)
 	}
 
 	var result []any
 
-	// Check if first argument is "attribute" - this means we're extracting an attribute
-	// In Jinja2, this would be: {{ users|map(attribute='username') }}
-	// But in our implementation, the parser converts this to: {{ users|map('attribute', 'username') }}
+	// Attribute extraction uses positional arguments: map('attribute', 'username').
 	if len(args) >= 2 {
 		if attrKeyword, ok := args[0].(string); ok && attrKeyword == "attribute" {
 			attrName, ok := args[1].(string)
@@ -600,8 +493,8 @@ func filterMap(value any, args []any) (any, error) {
 
 	filterArgs := args[1:]
 
-	filter, ok := mappableFilters[filterName]
-	if !ok {
+	filter := filters[filterName]
+	if filter == nil {
 		return nil, fmt.Errorf("map filter: unknown filter: %s", filterName)
 	}
 
@@ -618,31 +511,25 @@ func filterMap(value any, args []any) (any, error) {
 }
 
 func getAttr(item any, attrName string) any {
-	if item == nil {
-		return nil
+	if m, ok := item.(map[string]any); ok {
+		return m[attrName]
 	}
-
 	v := reflect.ValueOf(item)
-
-	// Handle maps
-	if v.Kind() == reflect.Map {
-		key := reflect.ValueOf(attrName)
-		value := v.MapIndex(key)
-		if value.IsValid() {
-			return value.Interface()
-		}
-		return nil
+	for v.Kind() == reflect.Pointer {
+		v = v.Elem()
 	}
-
-	// Handle structs
-	if v.Kind() == reflect.Struct {
-		field := v.FieldByName(attrName)
-		if field.IsValid() {
-			return field.Interface()
+	switch v.Kind() {
+	case reflect.Map:
+		return mapIndex(v, attrName)
+	case reflect.Struct:
+		f, ok := v.Type().FieldByName(attrName)
+		if ok && f.IsExported() {
+			field, err := v.FieldByIndexErr(f.Index)
+			if err == nil && field.CanInterface() {
+				return field.Interface()
+			}
 		}
-		return nil
 	}
-
 	return nil
 }
 
@@ -666,7 +553,7 @@ func filterCenter(value any, args []any) (any, error) {
 		}
 	}
 
-	length := len(s)
+	length := utf8.RuneCountInString(s)
 	if length >= width {
 		return s, nil
 	}
@@ -765,7 +652,7 @@ func filterStriptags(value any, _ []any) (any, error) {
 			inTag = true
 			continue
 		}
-		if r == '>' {
+		if r == '>' && inTag {
 			inTag = false
 			continue
 		}
@@ -775,7 +662,7 @@ func filterStriptags(value any, _ []any) (any, error) {
 	}
 
 	// Collapse adjacent whitespace
-	text := result.String()
+	text := html.UnescapeString(result.String())
 	words := strings.Fields(text)
 	return strings.Join(words, " "), nil
 }
@@ -814,38 +701,21 @@ func filterTruncate(value any, args []any) (any, error) {
 		}
 	}
 
-	// Check if truncation is needed
-	if len(s) <= length+leeway {
+	chars := []rune(s)
+	if length >= len(chars) || length >= 0 && leeway >= len(chars)-length {
 		return s, nil
 	}
-
-	// Truncate
-	if killwords {
-		// Cut at exact length
-		if length <= len(end) {
-			return end, nil
-		}
-		cut := min(length-len(end), len(s))
-		return s[:cut] + end, nil
-	}
-
-	// Find last space before length
-	truncateAt := length - len(end)
-	if truncateAt <= 0 {
+	suffixLength := utf8.RuneCountInString(end)
+	if length <= suffixLength {
 		return end, nil
 	}
-	if truncateAt > len(s) {
-		truncateAt = len(s)
+	prefix := string(chars[:length-suffixLength])
+	if !killwords {
+		if pos := strings.LastIndexByte(prefix, ' '); pos > 0 {
+			prefix = prefix[:pos]
+		}
 	}
-
-	// Find the last space before truncateAt
-	lastSpace := strings.LastIndex(s[:truncateAt], " ")
-	if lastSpace > 0 {
-		return s[:lastSpace] + end, nil
-	}
-
-	// No space found, just cut
-	return s[:truncateAt] + end, nil
+	return prefix + end, nil
 }
 
 func filterWordwrap(value any, args []any) (any, error) {
@@ -901,7 +771,7 @@ func filterWordwrap(value any, args []any) (any, error) {
 		currentLength := 0
 
 		for _, word := range words {
-			wordLen := len(word)
+			wordLen := utf8.RuneCountInString(word)
 
 			// Handle long words
 			if wordLen > width && breakLongWords {
@@ -913,13 +783,15 @@ func filterWordwrap(value any, args []any) (any, error) {
 				}
 
 				// Break the long word
-				for len(word) > width {
-					lines = append(lines, word[:width])
-					word = word[width:]
+				chars := []rune(word)
+				for len(chars) > width {
+					lines = append(lines, string(chars[:width]))
+					chars = chars[width:]
 				}
+				word = string(chars)
 				if len(word) > 0 {
 					currentLine.WriteString(word)
-					currentLength = len(word)
+					currentLength = len(chars)
 				}
 				continue
 			}
@@ -953,7 +825,7 @@ func filterWordwrap(value any, args []any) (any, error) {
 }
 
 func filterSort(value any, args []any) (any, error) {
-	v := reflect.ValueOf(value)
+	v := sequenceValue(value)
 	if v.Kind() != reflect.Slice && v.Kind() != reflect.Array {
 		return nil, fmt.Errorf("sort filter: expected array or slice, got %T", value)
 	}
@@ -998,11 +870,10 @@ func filterSort(value any, args []any) (any, error) {
 			b = result[j]
 		}
 
-		less := compareValues(a, b, caseSensitive)
 		if reverse {
-			return !less
+			a, b = b, a
 		}
-		return less
+		return compareValues(a, b, caseSensitive)
 	})
 
 	return result, nil
@@ -1011,31 +882,35 @@ func filterSort(value any, args []any) (any, error) {
 func compareValues(a, b any, caseSensitive bool) bool {
 	// Handle nil values
 	if a == nil {
-		return true
+		return b != nil
 	}
 	if b == nil {
 		return false
 	}
 
-	// String comparison
-	if sa, ok := a.(string); ok {
-		if sb, ok := b.(string); ok {
-			if !caseSensitive {
-				sa = strings.ToLower(sa)
-				sb = strings.ToLower(sb)
-			}
-			return sa < sb
+	// Keep categories ordered even when a sequence contains mixed types.
+	sa, aString := a.(string)
+	sb, bString := b.(string)
+	if aString || bString {
+		if aString != bString {
+			return aString
 		}
+		if !caseSensitive {
+			sa, sb = strings.ToLower(sa), strings.ToLower(sb)
+		}
+		return sa < sb
 	}
-
-	// Numeric comparison
-	na := toFloat64(a)
-	nb := toFloat64(b)
-	if na != nil && nb != nil {
-		return *na < *nb
+	if order, ok := compareNumbers(a, b); ok {
+		return order < 0
 	}
-
-	// Default: try string comparison
+	x, y := toFloat64(a), toFloat64(b)
+	if x != nil || y != nil {
+		if x == nil || y == nil {
+			return x != nil
+		}
+		// One operand is NaN. cmp orders it before ordinary numbers.
+		return cmp.Less(*x, *y)
+	}
 	return fmt.Sprint(a) < fmt.Sprint(b)
 }
 
@@ -1056,8 +931,49 @@ func toFloat64(v any) *float64 {
 	return nil
 }
 
+// valueIndex preserves key types and first-seen order. Composite keys need a
+// structural comparison because Go maps cannot use slices or maps as keys.
+type valueIndex struct {
+	comparable map[any]int
+	composite  []indexedKey
+}
+
+type indexedKey struct {
+	key   any
+	index int
+}
+
+func (v *valueIndex) intern(key any, next int) int {
+	if n, ok := integerValue(key); ok {
+		key = n
+	} else if f := toFloat64(key); f != nil {
+		if *f >= -1<<63 && *f < 1<<63 && *f == float64(int64(*f)) {
+			key = int64(*f)
+		} else {
+			key = *f
+		}
+	}
+	if key == nil || reflect.ValueOf(key).Comparable() {
+		if index, ok := v.comparable[key]; ok {
+			return index
+		}
+		if v.comparable == nil {
+			v.comparable = make(map[any]int)
+		}
+		v.comparable[key] = next
+	} else {
+		for _, entry := range v.composite {
+			if reflect.DeepEqual(entry.key, key) {
+				return entry.index
+			}
+		}
+		v.composite = append(v.composite, indexedKey{key, next})
+	}
+	return next
+}
+
 func filterUnique(value any, args []any) (any, error) {
-	v := reflect.ValueOf(value)
+	v := sequenceValue(value)
 	if v.Kind() != reflect.Slice && v.Kind() != reflect.Array {
 		return nil, fmt.Errorf("unique filter: expected array or slice, got %T", value)
 	}
@@ -1069,22 +985,15 @@ func filterUnique(value any, args []any) (any, error) {
 		}
 	}
 
-	seen := make(map[string]bool)
+	var seen valueIndex
 	var result []any
-
 	for i := 0; i < v.Len(); i++ {
 		item := v.Index(i).Interface()
-
-		// Create key for uniqueness check
-		var key string
-		if s, ok := item.(string); ok && !caseSensitive {
-			key = strings.ToLower(s)
-		} else {
-			key = fmt.Sprint(item)
+		key := item
+		if text, ok := item.(string); ok && !caseSensitive {
+			key = strings.ToLower(text)
 		}
-
-		if !seen[key] {
-			seen[key] = true
+		if seen.intern(key, len(result)) == len(result) {
 			result = append(result, item)
 		}
 	}
@@ -1093,7 +1002,7 @@ func filterUnique(value any, args []any) (any, error) {
 }
 
 func filterSlice(value any, args []any) (any, error) {
-	v := reflect.ValueOf(value)
+	v := sequenceValue(value)
 	if v.Kind() != reflect.Slice && v.Kind() != reflect.Array {
 		return nil, fmt.Errorf("slice filter: expected array or slice, got %T", value)
 	}
@@ -1148,10 +1057,8 @@ func filterSlice(value any, args []any) (any, error) {
 		copy(slice, items[start:end])
 
 		// Fill if needed
-		if fillWith != nil {
-			for j := end - start; j < sliceSize; j++ {
-				slice[j] = fillWith
-			}
+		if fillWith != nil && i >= extraItems {
+			slice = append(slice, fillWith)
 		}
 
 		result = append(result, slice)
@@ -1162,7 +1069,7 @@ func filterSlice(value any, args []any) (any, error) {
 }
 
 func filterBatch(value any, args []any) (any, error) {
-	v := reflect.ValueOf(value)
+	v := sequenceValue(value)
 	if v.Kind() != reflect.Slice && v.Kind() != reflect.Array {
 		return nil, fmt.Errorf("batch filter: expected array or slice, got %T", value)
 	}
@@ -1171,13 +1078,8 @@ func filterBatch(value any, args []any) (any, error) {
 		return nil, fmt.Errorf("batch filter: requires linecount argument")
 	}
 
-	var linecount int
-	switch lc := args[0].(type) {
-	case int64:
-		linecount = int(lc)
-	case int:
-		linecount = lc
-	default:
+	linecount, ok := integerValue(args[0])
+	if !ok {
 		return nil, fmt.Errorf("batch filter: linecount argument must be an integer")
 	}
 
@@ -1193,28 +1095,28 @@ func filterBatch(value any, args []any) (any, error) {
 	length := v.Len()
 	result := make([]any, 0)
 
-	for i := 0; i < length; i += linecount {
-		end := i + linecount
-		needsFilling := false
+	for i := 0; i < length; {
+		size := int(min(linecount, int64(length-i)))
+		end := i + size
+		needsFilling := int64(size) < linecount && fillWith != nil
 
-		if end > length {
-			needsFilling = fillWith != nil
-			end = length
-		}
-
-		batch := make([]any, 0, linecount)
+		batch := make([]any, 0, size)
 		for j := i; j < end; j++ {
 			batch = append(batch, v.Index(j).Interface())
 		}
 
 		// Fill the last batch if needed
 		if needsFilling {
-			for len(batch) < linecount {
+			if _, fits := toIndex(linecount); !fits {
+				return nil, fmt.Errorf("batch filter: padded batch is too large")
+			}
+			for int64(len(batch)) < linecount {
 				batch = append(batch, fillWith)
 			}
 		}
 
 		result = append(result, batch)
+		i = end
 	}
 
 	return result, nil
@@ -1227,51 +1129,36 @@ func filterSum(value any, args []any) (any, error) {
 	}
 
 	var attribute string
-	start := int64(0)
-
-	// Parse arguments: attribute and start can be in any order
+	var sum any = int64(0)
 	for _, arg := range args {
-		if s, ok := arg.(string); ok {
-			attribute = s
-		} else if i, ok := arg.(int64); ok {
-			start = i
-		} else if i, ok := arg.(int); ok {
-			start = int64(i)
+		if attr, ok := arg.(string); ok {
+			attribute = attr
+		} else if toFloat64(arg) != nil {
+			sum = arg
 		}
 	}
-
-	sum := float64(start)
-
 	for i := 0; i < v.Len(); i++ {
-		item := v.Index(i).Interface()
-
-		var val any
+		val := v.Index(i).Interface()
 		if attribute != "" {
-			val = getAttr(item, attribute)
-		} else {
-			val = item
+			val = getAttr(val, attribute)
 		}
-
-		// Convert to number
-		switch n := val.(type) {
-		case int:
-			sum += float64(n)
-		case int64:
-			sum += float64(n)
-		case float64:
-			sum += n
-		case float32:
-			sum += float64(n)
-		default:
-			// Skip non-numeric values
+		if toFloat64(val) == nil {
+			continue
+		}
+		var err error
+		sum, err = arithmetic("+", sum, val)
+		if err != nil {
+			return nil, err
 		}
 	}
-
-	// Return int64 if it's a whole number, otherwise float64
-	if sum == float64(int64(sum)) {
-		return int64(sum), nil
+	if i, ok := integerValue(sum); ok {
+		return i, nil
 	}
-	return sum, nil
+	f := *toFloat64(sum)
+	if f >= -1<<63 && f < 1<<63 && f == float64(int64(f)) {
+		return int64(f), nil
+	}
+	return f, nil
 }
 
 func filterMin(value any, args []any) (any, error) {
@@ -1283,7 +1170,7 @@ func filterMax(value any, args []any) (any, error) {
 }
 
 func filterMinMax(value any, args []any, findMax bool) (any, error) {
-	v := reflect.ValueOf(value)
+	v := sequenceValue(value)
 	if v.Kind() != reflect.Slice && v.Kind() != reflect.Array {
 		name := "min"
 		if findMax {
@@ -1346,7 +1233,7 @@ func filterMinMax(value any, args []any, findMax bool) (any, error) {
 }
 
 func filterGroupby(value any, args []any) (any, error) {
-	v := reflect.ValueOf(value)
+	v := sequenceValue(value)
 	if v.Kind() != reflect.Slice && v.Kind() != reflect.Array {
 		return nil, fmt.Errorf("groupby filter: expected array or slice, got %T", value)
 	}
@@ -1360,31 +1247,24 @@ func filterGroupby(value any, args []any) (any, error) {
 		return nil, fmt.Errorf("groupby filter: attribute must be a string")
 	}
 
-	// Group items by attribute value
-	groups := make(map[string][]any)
-	var keys []string // Preserve order
-
+	var keys valueIndex
+	type group struct {
+		key   any
+		items []any
+	}
+	var groups []group
 	for i := 0; i < v.Len(); i++ {
 		item := v.Index(i).Interface()
-		attrVal := getAttr(item, attribute)
-
-		// Convert attribute value to string for grouping
-		key := fmt.Sprint(attrVal)
-
-		if _, exists := groups[key]; !exists {
-			keys = append(keys, key)
-			groups[key] = make([]any, 0)
+		key := getAttr(item, attribute)
+		index := keys.intern(key, len(groups))
+		if index == len(groups) {
+			groups = append(groups, group{key: key})
 		}
-		groups[key] = append(groups[key], item)
+		groups[index].items = append(groups[index].items, item)
 	}
-
-	// Create result as list of maps with grouper and list
-	result := make([]any, 0, len(keys))
-	for _, key := range keys {
-		result = append(result, map[string]any{
-			"grouper": key,
-			"list":    groups[key],
-		})
+	result := make([]any, len(groups))
+	for i, g := range groups {
+		result[i] = map[string]any{"grouper": g.key, "list": g.items}
 	}
 
 	return result, nil
@@ -1428,24 +1308,24 @@ func filterDictsort(value any, args []any) (any, error) {
 		pairs = append(pairs, pair{key: k, value: v})
 	}
 
-	// Sort the pairs
+	if by != "key" && by != "value" {
+		return nil, fmt.Errorf("dictsort filter: expected 'key' or 'value', got %q", by)
+	}
 	sort.Slice(pairs, func(i, j int) bool {
-		var less bool
-		if by == "value" {
-			less = compareValues(pairs[i].value, pairs[j].value, caseSensitive)
-		} else {
-			// Sort by key
-			key1, key2 := pairs[i].key, pairs[j].key
-			if !caseSensitive {
-				key1 = strings.ToLower(key1)
-				key2 = strings.ToLower(key2)
-			}
-			less = key1 < key2
-		}
 		if reverse {
-			return !less
+			i, j = j, i
 		}
-		return less
+		var a, b any = pairs[i].key, pairs[j].key
+		if by == "value" {
+			a, b = pairs[i].value, pairs[j].value
+		}
+		if compareValues(a, b, caseSensitive) {
+			return true
+		}
+		if compareValues(b, a, caseSensitive) {
+			return false
+		}
+		return pairs[i].key < pairs[j].key
 	})
 
 	// Convert back to list of [key, value] pairs

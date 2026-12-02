@@ -4,35 +4,28 @@ import (
 	"fmt"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 type Lexer struct {
-	input               string
-	pos                 int
-	line                int
-	col                 int
-	stripNextTextLeft   bool
-	blockStartString    string
-	blockEndString      string
-	variableStartString string
-	variableEndString   string
-	commentStartString  string
-	commentEndString    string
+	input      string
+	pos        int
+	line       int
+	col        int
+	delimiters Delimiters
+}
+
+var defaultDelimiters = Delimiters{
+	BlockStart:    "{%",
+	BlockEnd:      "%}",
+	VariableStart: "{{",
+	VariableEnd:   "}}",
+	CommentStart:  "{#",
+	CommentEnd:    "#}",
 }
 
 func NewLexer(input string) *Lexer {
-	return &Lexer{
-		input:               input,
-		pos:                 0,
-		line:                1,
-		col:                 1,
-		blockStartString:    "{%",
-		blockEndString:      "%}",
-		variableStartString: "{{",
-		variableEndString:   "}}",
-		commentStartString:  "{#",
-		commentEndString:    "#}",
-	}
+	return &Lexer{input: input, line: 1, col: 1, delimiters: defaultDelimiters}
 }
 
 // Delimiters configures the start and end markers the lexer recognizes for
@@ -47,143 +40,113 @@ type Delimiters struct {
 }
 
 func (l *Lexer) SetDelimiters(d Delimiters) {
-	l.blockStartString = d.BlockStart
-	l.blockEndString = d.BlockEnd
-	l.variableStartString = d.VariableStart
-	l.variableEndString = d.VariableEnd
-	l.commentStartString = d.CommentStart
-	l.commentEndString = d.CommentEnd
+	l.delimiters = d
+}
+
+// opener returns the longest matching marker when delimiters share a prefix.
+func (l *Lexer) opener() string {
+	var start string
+	for _, marker := range [...]string{l.delimiters.VariableStart, l.delimiters.BlockStart, l.delimiters.CommentStart} {
+		if len(marker) > len(start) && l.peek2(marker) {
+			start = marker
+		}
+	}
+	return start
 }
 
 func (l *Lexer) Tokenize() ([]Token, error) {
-	// Pre-size to reduce slice regrowth; ~1 token per 4 input bytes is a
-	// reasonable estimate for typical templates.
-	tokens := make([]Token, 0, len(l.input)/4+8)
-
+	d := l.delimiters
+	if d.BlockStart == "" || d.BlockEnd == "" || d.VariableStart == "" || d.VariableEnd == "" || d.CommentStart == "" || d.CommentEnd == "" {
+		return nil, l.error("delimiters must be non-empty")
+	}
+	if d.BlockStart == d.VariableStart || d.BlockStart == d.CommentStart || d.VariableStart == d.CommentStart {
+		return nil, l.error("opening delimiters must be distinct")
+	}
+	var tokens []Token
 	for l.pos < len(l.input) {
-		//nolint:gocritic // if-else chain is appropriate for lexer tokenization
-		if l.match(l.variableStartString) {
-			leftStrip := l.peek() == '-'
-			if leftStrip {
+		start := l.opener()
+		if start == "" {
+			tok := l.makeToken(TokenText, "")
+			begin := l.pos
+			for l.pos < len(l.input) && start == "" {
 				l.advance(1)
-				l.stripPreviousTextRight(&tokens)
+				start = l.opener()
 			}
-			tokens = append(tokens, l.makeToken(TokenVariableBegin, l.variableStartString))
+			tok.Value = l.input[begin:l.pos]
+			if start != "" && strings.HasPrefix(l.input[l.pos+len(start):], "-") {
+				tok.Value = strings.TrimRightFunc(tok.Value, unicode.IsSpace)
+			}
+			if tok.Value != "" {
+				tokens = append(tokens, tok)
+			}
+			continue
+		}
 
-			tokens = l.scanExpression(l.variableEndString, tokens)
-
-			rightStrip := false
-			if l.peek() == '-' {
-				rightStrip = true
-				l.advance(1)
+		begin, end, terminator := TokenVariableBegin, TokenVariableEnd, d.VariableEnd
+		if start == d.BlockStart {
+			begin, end, terminator = TokenBlockBegin, TokenBlockEnd, d.BlockEnd
+		}
+		tok := l.makeToken(begin, start)
+		l.advance(len(start))
+		l.match("-")
+		if start == d.CommentStart {
+			n := strings.Index(l.input[l.pos:], d.CommentEnd)
+			if n < 0 {
+				return nil, l.error("unterminated comment")
 			}
-			if !l.match(l.variableEndString) {
-				return nil, l.error(fmt.Sprintf("expected '%s'", l.variableEndString))
+			trim := n > 0 && l.input[l.pos+n-1] == '-'
+			l.advance(n + len(d.CommentEnd))
+			if trim {
+				l.skipWhitespace()
 			}
-			tokens = append(tokens, l.makeToken(TokenVariableEnd, l.variableEndString))
-
-			if rightStrip {
-				l.markNextTextLeftStrip()
-			}
-		} else if l.match(l.blockStartString) {
-			leftStrip := l.peek() == '-'
-			if leftStrip {
-				l.advance(1)
-				l.stripPreviousTextRight(&tokens)
-			}
-			tokens = append(tokens, l.makeToken(TokenBlockBegin, l.blockStartString))
-
-			tokens = l.scanExpression(l.blockEndString, tokens)
-
-			rightStrip := false
-			if l.peek() == '-' {
-				rightStrip = true
-				l.advance(1)
-			}
-			if !l.match(l.blockEndString) {
-				return nil, l.error(fmt.Sprintf("expected '%s'", l.blockEndString))
-			}
-			tokens = append(tokens, l.makeToken(TokenBlockEnd, l.blockEndString))
-
-			if rightStrip {
-				l.markNextTextLeftStrip()
-			}
-		} else if l.match(l.commentStartString) {
-			leftStrip := l.peek() == '-'
-			if leftStrip {
-				l.advance(1)
-				l.stripPreviousTextRight(&tokens)
-			}
-			rightStrip := l.scanComment()
-			if rightStrip {
-				l.markNextTextLeftStrip()
-			}
-		} else {
-			text := l.scanText()
-			if text != "" {
-				tokens = append(tokens, l.makeToken(TokenText, text))
-			}
+			continue
+		}
+		tokens = append(tokens, tok)
+		var err error
+		tokens, err = l.scanExpression(terminator, tokens)
+		if err != nil {
+			return nil, err
+		}
+		trim := !l.peek2(terminator) && l.match("-")
+		tok = l.makeToken(end, terminator)
+		if !l.match(terminator) {
+			return nil, l.error(fmt.Sprintf("expected '%s'", terminator))
+		}
+		tokens = append(tokens, tok)
+		if trim {
+			l.skipWhitespace()
 		}
 	}
-
-	tokens = append(tokens, l.makeToken(TokenEOF, ""))
-	return tokens, nil
+	return append(tokens, l.makeToken(TokenEOF, "")), nil
 }
 
-func (l *Lexer) scanText() string {
-	start := l.pos
-	for l.pos < len(l.input) {
-		if l.peek2(l.variableStartString) || l.peek2(l.blockStartString) || l.peek2(l.commentStartString) {
-			break
-		}
-		l.advance(1)
-	}
-	text := l.input[start:l.pos]
-
-	if l.stripNextTextLeft {
-		text = strings.TrimLeft(text, " \t\r\n")
-		l.stripNextTextLeft = false
-	}
-
-	return text
-}
-
-func (l *Lexer) scanComment() bool {
-	rightStrip := false
-	for l.pos < len(l.input) {
-		if l.peek() == '-' && l.pos+1+len(l.commentEndString) <= len(l.input) && l.input[l.pos+1:l.pos+1+len(l.commentEndString)] == l.commentEndString {
-			rightStrip = true
-			l.advance(1)
-		}
-		if l.match(l.commentEndString) {
-			return rightStrip
-		}
-		l.advance(1)
-	}
-	return rightStrip
-}
-
-//nolint:gocyclo // lexer expression scanner requires handling many token types
-func (l *Lexer) scanExpression(terminator string, tokens []Token) []Token {
-	l.skipWhitespace()
-
-	for l.pos < len(l.input) && !l.peek2(terminator) {
+//nolint:gocyclo // each token kind has a distinct lexical rule
+func (l *Lexer) scanExpression(terminator string, tokens []Token) ([]Token, error) {
+	var closers []byte
+	for {
 		l.skipWhitespace()
-		if l.peek2(terminator) {
+		if l.pos == len(l.input) {
 			break
 		}
-
-		if l.peek() == '-' && l.pos+len(terminator)+1 <= len(l.input) && l.input[l.pos+1:l.pos+1+len(terminator)] == terminator {
+		nestedClose := len(closers) > 0 && l.peek() == closers[len(closers)-1]
+		if !nestedClose && (l.peek2(terminator) || l.peek() == '-' && strings.HasPrefix(l.input[l.pos+1:], terminator)) {
 			break
 		}
-
+		if nestedClose {
+			closers = closers[:len(closers)-1]
+		}
+		r, _ := utf8.DecodeRuneInString(l.input[l.pos:])
 		ch := l.peek()
 		switch {
 		case ch == '"' || ch == '\'':
-			tokens = append(tokens, l.scanString())
-		case unicode.IsDigit(rune(ch)):
+			tok, err := l.scanString()
+			if err != nil {
+				return nil, err
+			}
+			tokens = append(tokens, tok)
+		case ch >= '0' && ch <= '9':
 			tokens = append(tokens, l.scanNumber())
-		case unicode.IsLetter(rune(ch)) || ch == '_':
+		case unicode.IsLetter(r) || ch == '_':
 			tokens = append(tokens, l.scanIdentifierOrKeyword())
 		case ch == '.':
 			tokens = append(tokens, l.makeToken(TokenDot, "."))
@@ -198,12 +161,14 @@ func (l *Lexer) scanExpression(terminator string, tokens []Token) []Token {
 			tokens = append(tokens, l.makeToken(TokenColon, ":"))
 			l.advance(1)
 		case ch == '(':
+			closers = append(closers, ')')
 			tokens = append(tokens, l.makeToken(TokenLParen, "("))
 			l.advance(1)
 		case ch == ')':
 			tokens = append(tokens, l.makeToken(TokenRParen, ")"))
 			l.advance(1)
 		case ch == '[':
+			closers = append(closers, ']')
 			tokens = append(tokens, l.makeToken(TokenLBracket, "["))
 			l.advance(1)
 		case ch == ']':
@@ -224,19 +189,19 @@ func (l *Lexer) scanExpression(terminator string, tokens []Token) []Token {
 		case ch == '%':
 			tokens = append(tokens, l.makeToken(TokenMod, "%"))
 			l.advance(1)
-		case ch == '=' && l.peek2Str("=="):
+		case ch == '=' && l.peek2("=="):
 			tokens = append(tokens, l.makeToken(TokenEq, "=="))
 			l.advance(2)
-		case ch == '!':
+		case l.peek2("!="):
 			tokens = append(tokens, l.makeToken(TokenNe, "!="))
 			l.advance(2)
-		case ch == '<' && l.peek2Str("<="):
+		case ch == '<' && l.peek2("<="):
 			tokens = append(tokens, l.makeToken(TokenLe, "<="))
 			l.advance(2)
 		case ch == '<':
 			tokens = append(tokens, l.makeToken(TokenLt, "<"))
 			l.advance(1)
-		case ch == '>' && l.peek2Str(">="):
+		case ch == '>' && l.peek2(">="):
 			tokens = append(tokens, l.makeToken(TokenGe, ">="))
 			l.advance(2)
 		case ch == '>':
@@ -246,54 +211,81 @@ func (l *Lexer) scanExpression(terminator string, tokens []Token) []Token {
 			tokens = append(tokens, l.makeToken(TokenAssign, "="))
 			l.advance(1)
 		default:
-			l.advance(1)
+			return nil, l.error(fmt.Sprintf("unexpected character %q", r))
 		}
-		l.skipWhitespace()
 	}
-
-	return tokens
+	return tokens, nil
 }
 
-func (l *Lexer) scanString() Token {
+func (l *Lexer) scanString() (Token, error) {
+	tok := l.makeToken(TokenString, "")
 	quote := l.peek()
 	l.advance(1)
-	start := l.pos
-
-	for l.pos < len(l.input) && l.peek() != quote {
-		if l.peek() == '\\' {
-			l.advance(2)
-		} else {
-			l.advance(1)
+	var value strings.Builder
+	for l.pos < len(l.input) {
+		ch := l.peek()
+		l.advance(1)
+		if ch == quote {
+			tok.Value = value.String()
+			return tok, nil
 		}
+		if ch == '\\' {
+			if l.pos == len(l.input) {
+				break
+			}
+			ch = l.peek()
+			l.advance(1)
+			switch ch {
+			case 'n':
+				ch = '\n'
+			case 't':
+				ch = '\t'
+			case 'r':
+				ch = '\r'
+			case '\\', '"', '\'':
+			default:
+				value.WriteByte('\\')
+			}
+		}
+		value.WriteByte(ch)
 	}
-
-	value := l.input[start:l.pos]
-	value = strings.ReplaceAll(value, "\\n", "\n")
-	value = strings.ReplaceAll(value, "\\t", "\t")
-	value = strings.ReplaceAll(value, "\\\"", "\"")
-	value = strings.ReplaceAll(value, "\\'", "'")
-
-	l.advance(1)
-	return l.makeToken(TokenString, value)
+	return Token{}, l.error("unterminated string")
 }
 
 func (l *Lexer) scanNumber() Token {
+	tok := l.makeToken(TokenNumber, "")
 	start := l.pos
-	for l.pos < len(l.input) && (unicode.IsDigit(rune(l.peek())) || l.peek() == '.') {
+	for l.pos < len(l.input) && (l.peek() >= '0' && l.peek() <= '9' || l.peek() == '.') {
 		l.advance(1)
 	}
-	return l.makeToken(TokenNumber, l.input[start:l.pos])
+	if l.peek() == 'e' || l.peek() == 'E' {
+		l.advance(1)
+		if l.peek() == '+' || l.peek() == '-' {
+			l.advance(1)
+		}
+		for l.peek() >= '0' && l.peek() <= '9' {
+			l.advance(1)
+		}
+	}
+	tok.Value = l.input[start:l.pos]
+	return tok
 }
 
 func (l *Lexer) scanIdentifierOrKeyword() Token {
+	tok := l.makeToken(TokenIdentifier, "")
 	start := l.pos
-	for l.pos < len(l.input) && (unicode.IsLetter(rune(l.peek())) || unicode.IsDigit(rune(l.peek())) || l.peek() == '_') {
-		l.advance(1)
+	for l.pos < len(l.input) {
+		r, n := utf8.DecodeRuneInString(l.input[l.pos:])
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '_' {
+			break
+		}
+		l.advance(n)
 	}
 	value := l.input[start:l.pos]
 
-	tokenType := l.keywordType(value)
-	return l.makeToken(tokenType, value)
+	tok.Value = value
+	tok.Type = l.keywordType(value)
+	return tok
 }
 
 func (l *Lexer) keywordType(value string) TokenType {
@@ -311,24 +303,13 @@ func (l *Lexer) keywordType(value string) TokenType {
 }
 
 func (l *Lexer) skipWhitespace() {
-	for l.pos < len(l.input) && unicode.IsSpace(rune(l.peek())) {
-		l.advance(1)
+	for l.pos < len(l.input) {
+		r, n := utf8.DecodeRuneInString(l.input[l.pos:])
+		if !unicode.IsSpace(r) {
+			break
+		}
+		l.advance(n)
 	}
-}
-
-func (l *Lexer) stripPreviousTextRight(tokens *[]Token) {
-	if len(*tokens) == 0 {
-		return
-	}
-
-	lastToken := &(*tokens)[len(*tokens)-1]
-	if lastToken.Type == TokenText {
-		lastToken.Value = strings.TrimRight(lastToken.Value, " \t\r\n")
-	}
-}
-
-func (l *Lexer) markNextTextLeftStrip() {
-	l.stripNextTextLeft = true
 }
 
 func (l *Lexer) peek() byte {
@@ -345,10 +326,6 @@ func (l *Lexer) peek2(s string) bool {
 	return l.input[l.pos:l.pos+len(s)] == s
 }
 
-func (l *Lexer) peek2Str(s string) bool {
-	return l.peek2(s)
-}
-
 func (l *Lexer) match(s string) bool {
 	if l.peek2(s) {
 		l.advance(len(s))
@@ -362,7 +339,7 @@ func (l *Lexer) advance(n int) {
 		if l.input[l.pos] == '\n' {
 			l.line++
 			l.col = 1
-		} else {
+		} else if utf8.RuneStart(l.input[l.pos]) {
 			l.col++
 		}
 		l.pos++

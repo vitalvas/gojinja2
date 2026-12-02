@@ -60,6 +60,7 @@ func TestLexerErrorPaths(t *testing.T) {
 		name  string
 		input string
 	}{
+		{name: "unknown operator", input: "{{ x ? y }}"},
 		{name: "unterminated variable at eof", input: "{{"},
 		{name: "unterminated variable with expr", input: "{{ name "},
 		{name: "unterminated block at eof", input: "{%"},
@@ -119,7 +120,6 @@ func TestLexerExpressionOperators(t *testing.T) {
 		"{{ a.b[c](d, e) }}",
 		"{{ a | upper : 1 }}",
 		"{% set x = 1 %}",
-		"{{ x ? y }}",
 	}
 
 	for _, in := range inputs {

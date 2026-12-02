@@ -584,6 +584,11 @@ func TestEvaluatorArithmetic(t *testing.T) {
 		context  map[string]any
 		expected string
 	}{
+		{"add float+int", "{{ a + b }}", map[string]any{"a": 1.5, "b": int64(2)}, "3.5"},
+		{"subtract float+int", "{{ a - b }}", map[string]any{"a": 1.5, "b": int64(2)}, "-0.5"},
+		{"multiply float+int", "{{ a * b }}", map[string]any{"a": 1.5, "b": int64(2)}, "3"},
+		{"divide float+int", "{{ a / b }}", map[string]any{"a": 1.5, "b": int64(2)}, "0.75"},
+		{"modulo float", "{{ a % b }}", map[string]any{"a": 1.5, "b": 2.5}, "1.5"},
 		{"int64+int64", "{{ a + b }}", map[string]any{"a": int64(2), "b": int64(3)}, "5"},
 		{"int64+int", "{{ a + b }}", map[string]any{"a": int64(2), "b": 3}, "5"},
 		{"int+int", "{{ a + b }}", map[string]any{"a": 2, "b": 3}, "5"},
@@ -636,15 +641,10 @@ func TestEvaluatorArithmeticErrors(t *testing.T) {
 		{"mod by zero int", "{{ a % b }}", map[string]any{"a": 1, "b": 0}},
 		{"mod by zero int/int64", "{{ a % b }}", map[string]any{"a": 1, "b": int64(0)}},
 		{"add incompatible", "{{ a + b }}", map[string]any{"a": int64(1), "b": "x"}},
-		{"add float+int", "{{ a + b }}", map[string]any{"a": 1.5, "b": int64(2)}},
 		{"subtract incompatible", "{{ a - b }}", map[string]any{"a": "x", "b": int64(1)}},
-		{"subtract float+int", "{{ a - b }}", map[string]any{"a": 1.5, "b": int64(2)}},
 		{"multiply incompatible", "{{ a * b }}", map[string]any{"a": "x", "b": int64(1)}},
-		{"multiply float+int", "{{ a * b }}", map[string]any{"a": 1.5, "b": int64(2)}},
 		{"divide incompatible", "{{ a / b }}", map[string]any{"a": "x", "b": int64(1)}},
-		{"divide float+int", "{{ a / b }}", map[string]any{"a": 1.5, "b": int64(2)}},
 		{"modulo incompatible", "{{ a % b }}", map[string]any{"a": "x", "b": int64(1)}},
-		{"modulo float", "{{ a % b }}", map[string]any{"a": 1.5, "b": 2.5}},
 	}
 
 	for _, tt := range tests {
@@ -677,7 +677,7 @@ func TestEvaluatorAttributeIndex(t *testing.T) {
 		{"index slice", "{{ arr[1] }}", map[string]any{"arr": []any{"a", "b", "c"}}, "b", false},
 		{"index slice int idx", "{{ arr[i] }}", map[string]any{"arr": []any{"a", "b"}, "i": 0}, "a", false},
 		{"index out of range high", "{{ arr[99] }}", map[string]any{"arr": []any{"a"}}, "", true},
-		{"index out of range negative", "{{ arr[n] }}", map[string]any{"arr": []any{"a"}, "n": -1}, "", true},
+		{"index out of range negative", "{{ arr[n] }}", map[string]any{"arr": []any{"a"}, "n": -2}, "", true},
 		{"index non-integer", "{{ arr[k] }}", map[string]any{"arr": []any{"a"}, "k": "x"}, "", true},
 		{"index map string key", "{{ m['k'] }}", map[string]any{"m": map[string]any{"k": "v"}}, "v", false},
 		{"index map missing key", "{{ m['nope'] }}", map[string]any{"m": map[string]any{"k": "v"}}, "", false},
@@ -1225,7 +1225,7 @@ func TestEvaluatorLess(t *testing.T) {
 		{"float<float", 1.0, 2.0, true},
 		{"string<string", "a", "b", true},
 		{"incompatible", int64(1), "x", false},
-		{"float<int incompatible", 1.0, int64(2), false},
+		{"float<int", 1.0, int64(2), true},
 	}
 
 	for _, tt := range tests {
@@ -1283,5 +1283,24 @@ func BenchmarkRenderConditional(b *testing.B) {
 		if _, err := tmpl.Render(ctx); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+func TestEvaluationFailures(t *testing.T) {
+	_, err := NewEvaluator(nil).Eval(nil)
+	require.ErrorContains(t, err, "nil template")
+
+	for source, message := range map[string]string{
+		"{{ (1 / 0) < 2 < 3 }}":                    "division by zero",
+		"{{ 1 < 2 < (1 / 0) }}":                    "division by zero",
+		"{{ 1.5 % 0 }}":                            "modulo by zero",
+		"{{ -'text' }}":                            "requires a number",
+		"{% for a, b in [1] %}{{ a }}{% endfor %}": "cannot unpack non-sequence",
+	} {
+		t.Run(source, func(t *testing.T) {
+			got, err := RenderString(source, nil)
+			require.ErrorContains(t, err, message)
+			require.Empty(t, got)
+		})
 	}
 }

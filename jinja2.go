@@ -2,28 +2,27 @@ package gojinja2
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"sync"
 )
 
 type Environment struct {
-	loader              TemplateLoader
-	autoEscape          bool
-	filters             map[string]FilterFunc
-	tests               map[string]TestFunc
-	blockStartString    string
-	blockEndString      string
-	variableStartString string
-	variableEndString   string
-	commentStartString  string
-	commentEndString    string
+	mu         sync.RWMutex
+	loader     TemplateLoader
+	filters    map[string]FilterFunc
+	tests      map[string]TestFunc
+	delimiters Delimiters
 }
 
 type Template struct {
-	name   string
-	source string
-	env    *Environment
-	ast    *ASTTemplate // cached parse result, compiled lazily on first Render
+	name       string
+	source     string
+	env        *Environment
+	mu         sync.Mutex
+	delimiters Delimiters
+	ast        *ASTTemplate // cached parse result, compiled lazily on first Render
 }
 
 type TemplateLoader interface {
@@ -41,8 +40,15 @@ func NewFileSystemLoader(searchPath string) *FileSystemLoader {
 }
 
 func (l *FileSystemLoader) Load(name string) (string, error) {
-	path := filepath.Join(l.searchPath, name)
-	data, err := os.ReadFile(path)
+	if !filepath.IsLocal(name) {
+		return "", fmt.Errorf("invalid template name %q", name)
+	}
+	root, err := os.OpenRoot(filepath.Clean(l.searchPath))
+	if err != nil {
+		return "", err
+	}
+	defer root.Close()
+	data, err := root.ReadFile(name)
 	if err != nil {
 		return "", err
 	}
@@ -68,39 +74,43 @@ func (l *StringLoader) Load(name string) (string, error) {
 
 func NewEnvironment(loader TemplateLoader) *Environment {
 	return &Environment{
-		loader:              loader,
-		autoEscape:          false,
-		filters:             make(map[string]FilterFunc),
-		tests:               make(map[string]TestFunc),
-		blockStartString:    "{%",
-		blockEndString:      "%}",
-		variableStartString: "{{",
-		variableEndString:   "}}",
-		commentStartString:  "{#",
-		commentEndString:    "#}",
+		loader:     loader,
+		filters:    make(map[string]FilterFunc),
+		tests:      make(map[string]TestFunc),
+		delimiters: defaultDelimiters,
 	}
 }
 
 func (e *Environment) SetBlockDelimiters(start, end string) {
-	e.blockStartString = start
-	e.blockEndString = end
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.delimiters.BlockStart = start
+	e.delimiters.BlockEnd = end
 }
 
 func (e *Environment) SetVariableDelimiters(start, end string) {
-	e.variableStartString = start
-	e.variableEndString = end
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.delimiters.VariableStart = start
+	e.delimiters.VariableEnd = end
 }
 
 func (e *Environment) SetCommentDelimiters(start, end string) {
-	e.commentStartString = start
-	e.commentEndString = end
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.delimiters.CommentStart = start
+	e.delimiters.CommentEnd = end
 }
 
 func (e *Environment) AddFilter(name string, fn FilterFunc) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	e.filters[name] = fn
 }
 
 func (e *Environment) AddTest(name string, fn TestFunc) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	e.tests[name] = fn
 }
 
@@ -130,20 +140,12 @@ func (e *Environment) FromString(source string) (*Template, error) {
 }
 
 func (t *Template) Render(context map[string]any) (string, error) {
-	ast, err := t.compile()
+	eval := t.env.evaluator()
+	ast, err := t.compile(eval.delimiters)
 	if err != nil {
 		return "", err
 	}
-
-	eval := NewEvaluator(t.env.loader)
-	eval.SetContext(context)
-
-	for name, fn := range t.env.filters {
-		eval.AddFilter(name, fn)
-	}
-	for name, fn := range t.env.tests {
-		eval.AddTest(name, fn)
-	}
+	eval.SetContext(maps.Clone(context))
 
 	result, err := eval.Eval(ast)
 	if err != nil {
@@ -153,33 +155,46 @@ func (t *Template) Render(context map[string]any) (string, error) {
 	return result, nil
 }
 
-// compile lexes and parses the template source once, caching the resulting AST
-// so repeated Render calls skip both phases.
-func (t *Template) compile() (*ASTTemplate, error) {
-	if t.ast != nil {
+func (e *Environment) evaluator() *Evaluator {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	eval := NewEvaluator(e.loader)
+	eval.delimiters = e.delimiters
+	for name, fn := range e.filters {
+		eval.AddFilter(name, fn)
+	}
+	for name, fn := range e.tests {
+		eval.AddTest(name, fn)
+	}
+	return eval
+}
+
+func (t *Template) compile(d Delimiters) (*ASTTemplate, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.ast != nil && t.delimiters == d {
 		return t.ast, nil
 	}
+	ast, err := parseTemplate(t.name, t.source, d)
+	if err == nil {
+		t.ast, t.delimiters = ast, d
+	}
+	return ast, err
+}
 
-	lex := NewLexer(t.source)
-	lex.SetDelimiters(Delimiters{
-		BlockStart:    t.env.blockStartString,
-		BlockEnd:      t.env.blockEndString,
-		VariableStart: t.env.variableStartString,
-		VariableEnd:   t.env.variableEndString,
-		CommentStart:  t.env.commentStartString,
-		CommentEnd:    t.env.commentEndString,
-	})
+func parseTemplate(name, source string, d Delimiters) (*ASTTemplate, error) {
+	lex := NewLexer(source)
+	lex.SetDelimiters(d)
 	tokens, err := lex.Tokenize()
 	if err != nil {
-		return nil, fmt.Errorf("lexer error in %s: %w", t.name, err)
+		return nil, fmt.Errorf("lexer error in %s: %w", name, err)
 	}
 
 	ast, err := NewParser(tokens).Parse()
 	if err != nil {
-		return nil, fmt.Errorf("parser error in %s: %w", t.name, err)
+		return nil, fmt.Errorf("parser error in %s: %w", name, err)
 	}
 
-	t.ast = ast
 	return ast, nil
 }
 

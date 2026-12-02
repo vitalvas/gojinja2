@@ -211,9 +211,9 @@ Comparison of built-in tests between Python Jinja2 v3.1 and this implementation.
 
 ## Behavioral Compatibility
 
-### 100% Jinja2 Compatibility
+### Supported behavior
 
-This implementation achieves **100% behavioral compatibility** with Python Jinja2 v3.1 for all implemented features:
+The test suite covers these behaviors:
 
 ✅ **Strings as sequences**: `'hello' is sequence` returns `True`
 ✅ **Float support in numeric tests**: `3.0 is odd` and `4.0 is even` work correctly
@@ -360,10 +360,8 @@ result, _ := tmpl.Render(map[string]interface{}{"num": int64(5)})
 **Total Implementation:**
 - **Filters:** 43 of 60 (72%)
 - **Tests:** 16 of 31 (52%)
-- **Behavioral Compatibility:** 100% for implemented features
 
 **Focus:**
 - All commonly used filters and tests are implemented
 - Complete categories: String, List, Aggregation, Selection, Data Structure
-- 100% compatibility with Python Jinja2 v3.1 behavior
 - Production-ready for most template use cases

@@ -2,7 +2,9 @@ package gojinja2
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
+	"strings"
 )
 
 type Parser struct {
@@ -97,8 +99,8 @@ func (p *Parser) parseBlock() (Statement, error) {
 		stmt, err = p.parseSet()
 	case "include":
 		stmt, err = p.parseInclude()
-	case "endfor", "endif":
-		return nil, nil
+	case "endfor", "endif", "else", "elif":
+		return nil, p.error(fmt.Sprintf("unexpected block: %s", blockType))
 	default:
 		return nil, p.error(fmt.Sprintf("unknown block type: %s", blockType))
 	}
@@ -107,8 +109,7 @@ func (p *Parser) parseBlock() (Statement, error) {
 		return nil, err
 	}
 
-	p.expect(TokenBlockEnd)
-	return stmt, nil
+	return stmt, p.expect(TokenBlockEnd)
 }
 
 func (p *Parser) parseFor() (Statement, error) {
@@ -140,30 +141,9 @@ func (p *Parser) parseFor() (Statement, error) {
 		return nil, err
 	}
 
-	p.expect(TokenBlockEnd)
-
-	var body []Statement
-	for {
-		if p.current().Type == TokenBlockBegin {
-			next := p.peek(1)
-			if next.Type == TokenIdentifier && next.Value == "endfor" {
-				p.advance()
-				p.advance()
-				break
-			}
-		}
-
-		if p.isAtEnd() {
-			return nil, p.error("unexpected EOF in for loop")
-		}
-
-		stmt, err := p.parseStatement()
-		if err != nil {
-			return nil, err
-		}
-		if stmt != nil {
-			body = append(body, stmt)
-		}
+	body, _, err := p.parseBody("for loop", "endfor")
+	if err != nil {
+		return nil, err
 	}
 
 	return &ForNode{
@@ -173,118 +153,58 @@ func (p *Parser) parseFor() (Statement, error) {
 	}, nil
 }
 
+// parseBody consumes the header end and reads up to a matching branch or end tag.
+func (p *Parser) parseBody(label string, ends ...string) ([]Statement, string, error) {
+	if err := p.expect(TokenBlockEnd); err != nil {
+		return nil, "", err
+	}
+	var body []Statement
+	for !p.isAtEnd() {
+		if p.current().Type == TokenBlockBegin {
+			next := p.peek(1)
+			if next.Type == TokenIdentifier && slices.Contains(ends, next.Value) {
+				p.advance()
+				p.advance()
+				return body, next.Value, nil
+			}
+		}
+		stmt, err := p.parseStatement()
+		if err != nil {
+			return nil, "", err
+		}
+		body = append(body, stmt)
+	}
+	return nil, "", p.error(fmt.Sprintf("unexpected EOF in %s", label))
+}
+
 func (p *Parser) parseIf() (Statement, error) {
 	condition, err := p.parseExpression()
 	if err != nil {
 		return nil, err
 	}
-
-	p.expect(TokenBlockEnd)
-
-	var body []Statement
-	var elifBranches []*ElifBranch
-	var elseBody []Statement
-
-	for {
-		if p.current().Type == TokenBlockBegin {
-			next := p.peek(1)
-			if next.Type == TokenIdentifier {
-				//nolint:gocritic // if-else chain is clearest for control flow parsing
-				if next.Value == "endif" {
-					p.advance()
-					p.advance()
-					break
-				} else if next.Value == "elif" {
-					p.advance()
-					p.advance()
-
-					elifCondition, err := p.parseExpression()
-					if err != nil {
-						return nil, err
-					}
-
-					p.expect(TokenBlockEnd)
-
-					var elifBody []Statement
-					for {
-						if p.current().Type == TokenBlockBegin {
-							next := p.peek(1)
-							if next.Type == TokenIdentifier {
-								if next.Value == "endif" || next.Value == "elif" || next.Value == "else" {
-									break
-								}
-							}
-						}
-
-						if p.isAtEnd() {
-							return nil, p.error("unexpected EOF in elif statement")
-						}
-
-						stmt, err := p.parseStatement()
-						if err != nil {
-							return nil, err
-						}
-						if stmt != nil {
-							elifBody = append(elifBody, stmt)
-						}
-					}
-
-					elifBranches = append(elifBranches, &ElifBranch{
-						Condition: elifCondition,
-						Body:      elifBody,
-					})
-					continue
-				} else if next.Value == "else" {
-					p.advance()
-					p.advance()
-					p.expect(TokenBlockEnd)
-
-					for {
-						if p.current().Type == TokenBlockBegin {
-							next := p.peek(1)
-							if next.Type == TokenIdentifier && next.Value == "endif" {
-								p.advance()
-								p.advance()
-								break
-							}
-						}
-
-						if p.isAtEnd() {
-							return nil, p.error("unexpected EOF in if statement")
-						}
-
-						stmt, err := p.parseStatement()
-						if err != nil {
-							return nil, err
-						}
-						if stmt != nil {
-							elseBody = append(elseBody, stmt)
-						}
-					}
-					break
-				}
-			}
-		}
-
-		if p.isAtEnd() {
-			return nil, p.error("unexpected EOF in if statement")
-		}
-
-		stmt, err := p.parseStatement()
+	body, branch, err := p.parseBody("if statement", "elif", "else", "endif")
+	if err != nil {
+		return nil, err
+	}
+	node := &IfNode{Condition: condition, Body: body}
+	for branch == "elif" {
+		condition, err = p.parseExpression()
 		if err != nil {
 			return nil, err
 		}
-		if stmt != nil {
-			body = append(body, stmt)
+		body, branch, err = p.parseBody("elif statement", "elif", "else", "endif")
+		if err != nil {
+			return nil, err
+		}
+		node.ElifBranch = append(node.ElifBranch, &ElifBranch{Condition: condition, Body: body})
+	}
+	if branch == "else" {
+		node.ElseBody, _, err = p.parseBody("if statement", "endif")
+		if err != nil {
+			return nil, err
 		}
 	}
-
-	return &IfNode{
-		Condition:  condition,
-		Body:       body,
-		ElifBranch: elifBranches,
-		ElseBody:   elseBody,
-	}, nil
+	return node, nil
 }
 
 func (p *Parser) parseSet() (Statement, error) {
@@ -381,21 +301,39 @@ func (p *Parser) parseComparison() (Expression, error) {
 		return nil, err
 	}
 
-	tok := p.current()
-	if tok.Type == TokenEq || tok.Type == TokenNe ||
-		tok.Type == TokenLt || tok.Type == TokenLe ||
-		tok.Type == TokenGt || tok.Type == TokenGe ||
-		tok.Type == TokenIn {
-		op := tok.Value
+	var chain ComparisonExpr
+	for {
+		tok := p.current()
+		switch tok.Type {
+		case TokenNot:
+			if p.peek(1).Type != TokenIn {
+				return finishComparison(left, &chain), nil
+			}
+			p.advance()
+			tok.Value = "not in"
+		case TokenEq, TokenNe, TokenLt, TokenLe, TokenGt, TokenGe, TokenIn:
+		default:
+			return finishComparison(left, &chain), nil
+		}
 		p.advance()
 		right, err := p.parseAdditive()
 		if err != nil {
 			return nil, err
 		}
-		left = &BinaryExpr{Left: left, Operator: op, Right: right}
+		chain.Steps = append(chain.Steps, ComparisonStep{Operator: tok.Value, Right: right})
 	}
+}
 
-	return left, nil
+func finishComparison(left Expression, chain *ComparisonExpr) Expression {
+	switch len(chain.Steps) {
+	case 0:
+		return left
+	case 1:
+		return &BinaryExpr{Left: left, Operator: chain.Steps[0].Operator, Right: chain.Steps[0].Right}
+	default:
+		chain.Left = left
+		return chain
+	}
 }
 
 func (p *Parser) parseAdditive() (Expression, error) {
@@ -445,101 +383,86 @@ func (p *Parser) parseMultiplicative() (Expression, error) {
 }
 
 func (p *Parser) parseFilter() (Expression, error) {
-	expr, err := p.parseTest()
+	expr, err := p.parseSigned()
 	if err != nil {
 		return nil, err
 	}
-
-	for p.current().Type == TokenPipe {
+	for p.current().Type == TokenIs || p.current().Type == TokenPipe {
+		isTest := p.current().Type == TokenIs
 		p.advance()
-
+		negated := isTest && p.current().Type == TokenNot
+		if negated {
+			p.advance()
+		}
 		if p.current().Type != TokenIdentifier {
+			if isTest {
+				return nil, p.error("expected test name")
+			}
 			return nil, p.error("expected filter name")
 		}
-		filterName := p.current().Value
+		name := p.current().Value
 		p.advance()
-
 		var args []Expression
 		if p.current().Type == TokenLParen {
-			p.advance()
-			for p.current().Type != TokenRParen {
-				arg, err := p.parseExpression()
-				if err != nil {
-					return nil, err
-				}
-				args = append(args, arg)
-
-				if p.current().Type == TokenComma {
-					p.advance()
-				}
+			args, err = p.parseArguments(TokenRParen)
+			if err != nil {
+				return nil, err
 			}
-			p.expect(TokenRParen)
 		}
-
-		expr = &FilterExpr{
-			Expression: expr,
-			FilterName: filterName,
-			Arguments:  args,
+		if isTest {
+			expr = &TestExpr{Expression: expr, TestName: name, Arguments: args, Negated: negated}
+		} else {
+			expr = &FilterExpr{Expression: expr, FilterName: name, Arguments: args}
+		}
+		expr, err = p.parsePostfix(expr)
+		if err != nil {
+			return nil, err
 		}
 	}
-
 	return expr, nil
 }
 
-func (p *Parser) parseTest() (Expression, error) {
-	expr, err := p.parsePostfix()
-	if err != nil {
-		return nil, err
-	}
-
-	if p.current().Type == TokenIs {
+func (p *Parser) parseSigned() (Expression, error) {
+	if tok := p.current(); tok.Type == TokenMinus || tok.Type == TokenPlus {
 		p.advance()
-
-		negated := false
-		if p.current().Type == TokenNot {
-			negated = true
+		if tok.Type == TokenMinus && p.current().Type == TokenNumber && p.current().Value == "9223372036854775808" {
 			p.advance()
+			return &LiteralExpr{Value: int64(-1 << 63)}, nil
 		}
-
-		if p.current().Type != TokenIdentifier {
-			return nil, p.error("expected test name")
+		operand, err := p.parseSigned()
+		if err != nil {
+			return nil, err
 		}
-		testName := p.current().Value
-		p.advance()
-
-		var args []Expression
-		if p.current().Type == TokenLParen {
-			p.advance()
-			for p.current().Type != TokenRParen {
-				arg, err := p.parseExpression()
-				if err != nil {
-					return nil, err
-				}
-				args = append(args, arg)
-
-				if p.current().Type == TokenComma {
-					p.advance()
-				}
-			}
-			p.expect(TokenRParen)
-		}
-
-		expr = &TestExpr{
-			Expression: expr,
-			TestName:   testName,
-			Arguments:  args,
-			Negated:    negated,
-		}
+		return &UnaryExpr{Operator: tok.Value, Operand: operand}, nil
 	}
-
-	return expr, nil
-}
-
-func (p *Parser) parsePostfix() (Expression, error) {
 	expr, err := p.parsePrimary()
 	if err != nil {
 		return nil, err
 	}
+	return p.parsePostfix(expr)
+}
+
+func (p *Parser) parseArguments(end TokenType) ([]Expression, error) {
+	p.advance()
+	var args []Expression
+	for p.current().Type != end {
+		arg, err := p.parseExpression()
+		if err != nil {
+			return nil, err
+		}
+		args = append(args, arg)
+		if p.current().Type == end {
+			break
+		}
+		if err := p.expect(TokenComma); err != nil {
+			return nil, err
+		}
+	}
+	p.advance()
+	return args, nil
+}
+
+func (p *Parser) parsePostfix(expr Expression) (Expression, error) {
 
 	for {
 		tok := p.current()
@@ -559,24 +482,16 @@ func (p *Parser) parsePostfix() (Expression, error) {
 			if err != nil {
 				return nil, err
 			}
-			p.expect(TokenRBracket)
+			if err := p.expect(TokenRBracket); err != nil {
+				return nil, err
+			}
 			expr = &IndexExpr{Object: expr, Index: index}
 
 		case TokenLParen:
-			p.advance()
-			var args []Expression
-			for p.current().Type != TokenRParen {
-				arg, err := p.parseExpression()
-				if err != nil {
-					return nil, err
-				}
-				args = append(args, arg)
-
-				if p.current().Type == TokenComma {
-					p.advance()
-				}
+			args, err := p.parseArguments(TokenRParen)
+			if err != nil {
+				return nil, err
 			}
-			p.expect(TokenRParen)
 			expr = &CallExpr{Callee: expr, Arguments: args}
 
 		default:
@@ -591,11 +506,13 @@ func (p *Parser) parsePrimary() (Expression, error) {
 	switch tok.Type {
 	case TokenIdentifier:
 		p.advance()
-		if tok.Value == "true" {
+		switch tok.Value {
+		case "true", "True":
 			return &LiteralExpr{Value: true}, nil
-		}
-		if tok.Value == "false" {
+		case "false", "False":
 			return &LiteralExpr{Value: false}, nil
+		case "none", "None":
+			return &LiteralExpr{}, nil
 		}
 		return &IdentifierExpr{Name: tok.Value}, nil
 
@@ -605,10 +522,11 @@ func (p *Parser) parsePrimary() (Expression, error) {
 
 	case TokenNumber:
 		p.advance()
-		if val, err := strconv.ParseInt(tok.Value, 10, 64); err == nil {
-			return &LiteralExpr{Value: val}, nil
-		}
-		if val, err := strconv.ParseFloat(tok.Value, 64); err == nil {
+		if strings.ContainsAny(tok.Value, ".eE") {
+			if val, err := strconv.ParseFloat(tok.Value, 64); err == nil {
+				return &LiteralExpr{Value: val}, nil
+			}
+		} else if val, err := strconv.ParseInt(tok.Value, 10, 64); err == nil {
 			return &LiteralExpr{Value: val}, nil
 		}
 		return nil, p.error("invalid number")
@@ -619,25 +537,14 @@ func (p *Parser) parsePrimary() (Expression, error) {
 		if err != nil {
 			return nil, err
 		}
-		p.expect(TokenRParen)
-		return expr, nil
+		return expr, p.expect(TokenRParen)
 
 	case TokenLBracket:
-		p.advance()
-		var items []any
-		for p.current().Type != TokenRBracket {
-			expr, err := p.parseExpression()
-			if err != nil {
-				return nil, err
-			}
-			items = append(items, expr)
-
-			if p.current().Type == TokenComma {
-				p.advance()
-			}
+		items, err := p.parseArguments(TokenRBracket)
+		if err != nil {
+			return nil, err
 		}
-		p.expect(TokenRBracket)
-		return &LiteralExpr{Value: items}, nil
+		return &ListExpr{Items: items}, nil
 
 	default:
 		return nil, p.error(fmt.Sprintf("unexpected token in expression: %s", tok.Type))

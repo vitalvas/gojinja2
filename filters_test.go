@@ -1,6 +1,8 @@
 package gojinja2
 
 import (
+	"errors"
+	"math"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -642,7 +644,7 @@ func TestFilters(t *testing.T) {
 			name:     "slice filter with fill",
 			template: "{% for group in items | slice(3, 0) %}{{ group | join(',') }} {% endfor %}",
 			context:  map[string]any{"items": []any{int64(1), int64(2), int64(3), int64(4), int64(5)}},
-			expected: "1,2 3,4 5 ",
+			expected: "1,2 3,4 5,0 ",
 		},
 		{
 			name:     "batch filter basic",
@@ -1139,9 +1141,9 @@ func TestFilterNumericEdges(t *testing.T) {
 	})
 
 	t.Run("min/max errors and empty", func(t *testing.T) {
-		_, err := filterMin("not-slice", nil)
+		_, err := filterMin(42, nil)
 		require.Error(t, err)
-		_, err = filterMax("not-slice", nil)
+		_, err = filterMax(42, nil)
 		require.Error(t, err)
 
 		got, err := filterMin([]any{}, nil)
@@ -1163,7 +1165,7 @@ func TestFilterNumericEdges(t *testing.T) {
 }
 
 func TestFilterSequenceEdges(t *testing.T) {
-	notSlice := "scalar"
+	notSlice := 42
 
 	t.Run("non-slice errors", func(t *testing.T) {
 		fns := map[string]FilterFunc{
@@ -1176,11 +1178,11 @@ func TestFilterSequenceEdges(t *testing.T) {
 			"slice":   filterSlice,
 			"batch":   filterBatch,
 			"groupby": filterGroupby,
-			"select":  filterSelect,
-			"reject":  filterReject,
-			"map":     filterMap,
-			"selattr": filterSelectAttr,
-			"rejattr": filterRejectAttr,
+			"select":  builtinFilters["select"],
+			"reject":  builtinFilters["reject"],
+			"map":     builtinFilters["map"],
+			"selattr": builtinFilters["selectattr"],
+			"rejattr": builtinFilters["rejectattr"],
 			"min":     filterMin,
 			"max":     filterMax,
 			"sum":     filterSum,
@@ -1271,7 +1273,7 @@ func TestFilterSequenceEdges(t *testing.T) {
 		groups := got.([]any)
 		assert.Len(t, groups, 2)
 		assert.Equal(t, []any{1, 2}, groups[0])
-		assert.Equal(t, []any{3}, groups[1])
+		assert.Equal(t, []any{3, "fill"}, groups[1])
 	})
 
 	t.Run("batch", func(t *testing.T) {
@@ -1400,96 +1402,96 @@ func TestFilterPredicateEdges(t *testing.T) {
 	}
 
 	t.Run("select/reject arg validation", func(t *testing.T) {
-		_, err := filterSelect(items, nil)
+		_, err := builtinFilters["select"](items, nil)
 		require.Error(t, err)
-		_, err = filterSelect(items, []any{42})
+		_, err = builtinFilters["select"](items, []any{42})
 		require.Error(t, err)
-		_, err = filterSelect(items, []any{"nope"})
+		_, err = builtinFilters["select"](items, []any{"nope"})
 		require.Error(t, err)
 
-		_, err = filterReject(items, nil)
+		_, err = builtinFilters["reject"](items, nil)
 		require.Error(t, err)
-		_, err = filterReject(items, []any{42})
+		_, err = builtinFilters["reject"](items, []any{42})
 		require.Error(t, err)
-		_, err = filterReject(items, []any{"nope"})
+		_, err = builtinFilters["reject"](items, []any{"nope"})
 		require.Error(t, err)
 	})
 
 	t.Run("select/reject success", func(t *testing.T) {
-		got, err := filterSelect(items, []any{"odd"})
+		got, err := builtinFilters["select"](items, []any{"odd"})
 		require.NoError(t, err)
 		assert.Equal(t, []any{int64(1), int64(3)}, got)
 
-		got, err = filterReject(items, []any{"odd"})
+		got, err = builtinFilters["reject"](items, []any{"odd"})
 		require.NoError(t, err)
 		assert.Equal(t, []any{int64(2)}, got)
 	})
 
 	t.Run("selectattr/rejectattr arg validation", func(t *testing.T) {
-		_, err := filterSelectAttr(users, nil)
+		_, err := builtinFilters["selectattr"](users, nil)
 		require.Error(t, err)
-		_, err = filterSelectAttr(users, []any{42})
+		_, err = builtinFilters["selectattr"](users, []any{42})
 		require.Error(t, err)
-		_, err = filterSelectAttr(users, []any{"age", 42})
+		_, err = builtinFilters["selectattr"](users, []any{"age", 42})
 		require.Error(t, err)
-		_, err = filterSelectAttr(users, []any{"age", "nope"})
+		_, err = builtinFilters["selectattr"](users, []any{"age", "nope"})
 		require.Error(t, err)
 
-		_, err = filterRejectAttr(users, nil)
+		_, err = builtinFilters["rejectattr"](users, nil)
 		require.Error(t, err)
-		_, err = filterRejectAttr(users, []any{42})
+		_, err = builtinFilters["rejectattr"](users, []any{42})
 		require.Error(t, err)
-		_, err = filterRejectAttr(users, []any{"age", 42})
+		_, err = builtinFilters["rejectattr"](users, []any{"age", 42})
 		require.Error(t, err)
-		_, err = filterRejectAttr(users, []any{"age", "nope"})
+		_, err = builtinFilters["rejectattr"](users, []any{"age", "nope"})
 		require.Error(t, err)
 	})
 
 	t.Run("selectattr/rejectattr success", func(t *testing.T) {
-		got, err := filterSelectAttr(users, []any{"age"})
+		got, err := builtinFilters["selectattr"](users, []any{"age"})
 		require.NoError(t, err)
 		assert.Len(t, got, 1)
 
-		got, err = filterRejectAttr(users, []any{"age"})
+		got, err = builtinFilters["rejectattr"](users, []any{"age"})
 		require.NoError(t, err)
 		assert.Len(t, got, 1)
 
-		got, err = filterSelectAttr(users, []any{"age", "defined"})
+		got, err = builtinFilters["selectattr"](users, []any{"age", "defined"})
 		require.NoError(t, err)
 		assert.Len(t, got, 1)
 
-		got, err = filterRejectAttr(users, []any{"age", "defined"})
+		got, err = builtinFilters["rejectattr"](users, []any{"age", "defined"})
 		require.NoError(t, err)
 		assert.Len(t, got, 1)
 	})
 
 	t.Run("map arg validation", func(t *testing.T) {
-		_, err := filterMap(items, nil)
+		_, err := builtinFilters["map"](items, nil)
 		require.Error(t, err)
-		_, err = filterMap(items, []any{42})
+		_, err = builtinFilters["map"](items, []any{42})
 		require.Error(t, err)
-		_, err = filterMap(items, []any{"unknownfilter"})
+		_, err = builtinFilters["map"](items, []any{"unknownfilter"})
 		require.Error(t, err)
-		_, err = filterMap(items, []any{"attribute", 42})
+		_, err = builtinFilters["map"](items, []any{"attribute", 42})
 		require.Error(t, err)
 	})
 
 	t.Run("map success", func(t *testing.T) {
-		got, err := filterMap([]any{"a", "b"}, []any{"upper"})
+		got, err := builtinFilters["map"]([]any{"a", "b"}, []any{"upper"})
 		require.NoError(t, err)
 		assert.Equal(t, []any{"A", "B"}, got)
 
-		got, err = filterMap(users, []any{"attribute", "name"})
+		got, err = builtinFilters["map"](users, []any{"attribute", "name"})
 		require.NoError(t, err)
 		assert.Equal(t, []any{"Alice", "Bob"}, got)
 
-		got, err = filterMap(users, []any{"attribute", "email", "default", "N/A"})
+		got, err = builtinFilters["map"](users, []any{"attribute", "email", "default", "N/A"})
 		require.NoError(t, err)
 		assert.Equal(t, []any{"N/A", "N/A"}, got)
 	})
 
 	t.Run("map filter error propagation", func(t *testing.T) {
-		_, err := filterMap([]any{"x"}, []any{"abs"})
+		_, err := builtinFilters["map"]([]any{"x"}, []any{"abs"})
 		require.Error(t, err)
 	})
 }
@@ -1721,7 +1723,7 @@ func BenchmarkFilterMap(b *testing.B) {
 
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
-		if _, err := filterMap(value, args); err != nil {
+		if _, err := builtinFilters["map"](value, args); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -1760,4 +1762,38 @@ func FuzzFilters(f *testing.F) {
 		_, _ = filterStriptags(s, nil)
 		_, _ = filterWordcount(s, nil)
 	})
+}
+
+func TestFilterNumericBoundaries(t *testing.T) {
+	ctx := map[string]any{
+		"n":    float32(-2.5),
+		"nan":  math.NaN(),
+		"dict": map[string]any{"a": 1, "b": 1},
+	}
+	for source, want := range map[string]string{
+		"{{ n|abs }} {{ (-n)|abs }} {{ n|int }} {{ n|float }}": "2.5 2.5 -2 -2.5",
+		"{{ [true, 2, nan, 's']|sort|join(',') }}":             "s,NaN,2,True",
+		"{{ [1.0,1,2.5,2.5,[1],[1]]|unique|tojson }}":          "[1,2.5,[1]]",
+		"{{ dict|dictsort(false,'value')|tojson }}":            `[["a",1],["b",1]]`,
+	} {
+		t.Run(source, func(t *testing.T) {
+			got, err := RenderString(source, ctx)
+			require.NoError(t, err)
+			require.Equal(t, want, got)
+		})
+	}
+	_, err := RenderString("{{ nan|int }}", ctx)
+	require.ErrorContains(t, err, "outside the integer range")
+	_, err = RenderString("{{ dict|dictsort(false,'unknown') }}", ctx)
+	require.ErrorContains(t, err, "expected 'key' or 'value'")
+}
+
+func TestSelectPropagatesCustomTestFailure(t *testing.T) {
+	failure := errors.New("invalid value")
+	env := NewEnvironment(nil)
+	env.AddTest("check", func(any, []any) (bool, error) { return false, failure })
+	tmpl, err := env.FromString("{{ [1]|select('check') }}")
+	require.NoError(t, err)
+	_, err = tmpl.Render(nil)
+	require.ErrorIs(t, err, failure)
 }
